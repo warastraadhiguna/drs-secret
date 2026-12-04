@@ -1,5 +1,7 @@
 const express = require('express');
 const ReportService = require('../services/ReportService');
+const DashboardService = require('../services/DashboardService');
+const AuthService = require('../services/AuthService');
 const asyncHandler = require('../utils/asyncHandler');
 const { requireAuth, requirePermission } = require('../middleware/auth');
 
@@ -35,6 +37,21 @@ router.get(
   asyncHandler(async (req, res) => {
     const report = await ReportService.getBvRecap(req.query.startDate, req.query.endDate);
     res.json({ report });
+  })
+);
+
+// GET /api/admin/reports/dashboard — ringkasan halaman pertama admin panel.
+// Utang supplier cuma ikut kalau role ini juga boleh supplier_payments.view
+// (dicek live, sama seperti requirePermission) — dashboard tidak boleh jadi
+// jalan pintas melihat data yang menunya sendiri tertutup.
+router.get(
+  '/dashboard',
+  asyncHandler(async (req, res) => {
+    const { isSuperadmin, permissions } = await AuthService.getRolePermissions(req.user.role);
+    const includePayables =
+      isSuperadmin || permissions.some((p) => p.module === 'supplier_payments' && p.action === 'view');
+    const dashboard = await DashboardService.getDashboard({ includePayables });
+    res.json({ dashboard });
   })
 );
 

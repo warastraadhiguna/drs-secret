@@ -228,6 +228,7 @@ export const api = {
   listShippingMethods: () => request('/admin/orders/shipping-methods'),
 
   getBvRecap: ({ startDate, endDate }) => request(`/admin/reports/bv?startDate=${startDate}&endDate=${endDate}`),
+  getDashboard: () => request('/admin/reports/dashboard'),
   getSupplierPayablesSummary: () => request('/admin/supplier-payables/summary'),
   listPayablePurchases: ({ supplierId, status } = {}) => {
     const params = new URLSearchParams();

@@ -17,10 +17,12 @@ const TABS = [
 ];
 
 // Invoice/Pesanan — daftar + buat + detail dalam satu layar (mode internal).
-export default function OrdersScreen({ initialMode = 'list', initialOrderId = null, onOpenCustomer }) {
+// initialTab: dibuka langsung di tab tertentu (dipakai kartu "Perlu tindakan"
+// di Dashboard).
+export default function OrdersScreen({ initialMode = 'list', initialOrderId = null, initialTab = 'all', onOpenCustomer }) {
   const [mode, setMode] = useState(initialOrderId ? 'detail' : initialMode);
   const [orderId, setOrderId] = useState(initialOrderId);
-  const [tab, setTab] = useState('all');
+  const [tab, setTab] = useState(TABS.some((t) => t.key === initialTab) ? initialTab : 'all');
   const [q, setQ] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');

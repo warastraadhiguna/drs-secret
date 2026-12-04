@@ -4,7 +4,7 @@ import {
   ShoppingCart, ClipboardCheck, Receipt, Building, BarChart, TrendingUp,
   ChevronRight, ChevronsLeft, ChevronsRight, Bell, LogOut, FileText, Store, ShieldCheck,
   History, RotateCcw, Warehouse, PackageMinus, DatabaseBackup, PackageSearch, Lock,
-  ClipboardList, FilePlus, Contact, Gift, HandCoins, Award,
+  ClipboardList, FilePlus, Contact, Gift, HandCoins, Award, LayoutDashboard,
 } from 'lucide-react';
 import { api, setAuthToken, getAuthToken } from './api.js';
 import ProfileMenu from './components/ProfileMenu.jsx';
@@ -43,8 +43,11 @@ import CustomersScreen from './screens/CustomersScreen.jsx';
 import BundlesScreen from './screens/BundlesScreen.jsx';
 import SupplierPayablesScreen from './screens/SupplierPayablesScreen.jsx';
 import BvRecapScreen from './screens/BvRecapScreen.jsx';
+import DashboardScreen from './screens/DashboardScreen.jsx';
 
-const DEFAULT_VIEW = 'orders';
+// Dashboard butuh reports.view — role tanpa izin itu otomatis mendarat di
+// menu pertama yang boleh (lihat efek navReady di App), biasanya Invoice.
+const DEFAULT_VIEW = 'dashboard';
 
 // permission: [module, action] — HARUS sama persis dgn requirePermission()
 // di route GET/list yang dipanggil screen terkait saat pertama dibuka (lihat
@@ -56,6 +59,7 @@ const NAV_GROUPS = [
   {
     label: 'Penjualan',
     items: [
+      { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: ['reports', 'view'] },
       { key: 'orders', label: 'Invoice / Pesanan', icon: ClipboardList, permission: ['orders', 'view'] },
       { key: 'orderCreate', label: 'Buat Invoice', icon: FilePlus, permission: ['orders', 'create'] },
       { key: 'customers', label: 'Pelanggan', icon: Contact, permission: ['customers', 'view'] },
@@ -152,6 +156,8 @@ export default function App() {
   // Lompat antar layar Invoice <-> Pelanggan (klik nama pelanggan / klik invoice di riwayat).
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
+  // Tab awal layar Invoice — diisi kartu "Perlu tindakan" di Dashboard.
+  const [ordersTab, setOrdersTab] = useState('all');
   const [unreadPriceCount, setUnreadPriceCount] = useState(0);
   const [storeName, setStoreName] = useState(null);
   // Sidebar collapse — cuma UI, sama seperti openGroups di bawah sengaja
@@ -218,12 +224,19 @@ export default function App() {
     setSelectedProductId(null);
     setSelectedOrderId(null);
     setSelectedCustomerId(null);
+    setOrdersTab('all');
   }
 
   function openOrder(id) {
     setSelectedCustomerId(null);
     setSelectedOrderId(id);
+    setOrdersTab('all');
     setView('orders');
+  }
+
+  function openOrdersTab(tab) {
+    goTo('orders');
+    setOrdersTab(tab);
   }
 
   function openCustomer(id) {
@@ -356,11 +369,24 @@ export default function App() {
             <ProductDetailScreen productId={selectedProductId} onBack={() => setSelectedProductId(null)} />
           )}
           {view === 'orders' && (
-            <OrdersScreen key={`orders-${selectedOrderId || ''}`} initialOrderId={selectedOrderId} onOpenCustomer={openCustomer} />
+            <OrdersScreen
+              key={`orders-${selectedOrderId || ''}-${ordersTab}`}
+              initialOrderId={selectedOrderId}
+              initialTab={ordersTab}
+              onOpenCustomer={openCustomer}
+            />
           )}
           {view === 'orderCreate' && <OrdersScreen key="orderCreate" initialMode="create" onOpenCustomer={openCustomer} />}
           {view === 'customers' && (
             <CustomersScreen key={`customers-${selectedCustomerId || ''}`} initialCustomerId={selectedCustomerId} onOpenOrder={openOrder} />
+          )}
+          {view === 'dashboard' && (
+            <DashboardScreen
+              canOpen={(key) => navGroups.some((g) => g.items.some((i) => i.key === key))}
+              onOpenOrders={openOrdersTab}
+              onOpenCustomer={openCustomer}
+              onGoTo={goTo}
+            />
           )}
           {view === 'bundles' && <BundlesScreen />}
           {view === 'supplierPayables' && <SupplierPayablesScreen />}

@@ -164,6 +164,17 @@ hardcode 1 (memang toko tunggal).
   (satu titik pengaman utk pembelian/pemakaian/retur/opname); OrderService
   melewati stok & HPP utk jasa; tidak bisa indent; tidak muncul di daftar
   stok & opname. Ganti barang↔jasa ditolak kalau sudah ada riwayat stok.
+- **Dashboard** (4 Des 2026): `DashboardService.getDashboard` (read-only, satu
+  panggilan), GET `/api/admin/reports/dashboard` (izin `reports.view`; data
+  utang supplier hanya ikut kalau role juga punya `supplier_payments.view`),
+  layar `DashboardScreen.jsx` = halaman awal (`DEFAULT_VIEW`). Isi: omzet &
+  invoice hari ini/bulan ini, laba kotor (ditandai sementara selama ada indent
+  pending, karena HPP indent masih 0), BV, "Perlu tindakan" (belum lunas +
+  lewat jatuh tempo, belum dikirim, indent, utang supplier → klik membuka tab
+  Invoice lewat prop `initialTab` OrdersScreen), grafik omzet 30 hari + tabel,
+  produk terlaris & pelanggan teratas bulan ini, stok paling sedikit,
+  kebutuhan indent vs stok. Definisi angka sama dgn Invoice/Rekap BV
+  (invoice_date, `grand_total` tanpa ongkir). Belum ada stok minimum per produk.
 - Admin panel: grup menu **Penjualan** (default), menu Sinkronisasi & Pecahan
   Uang disembunyikan, kartu Kode Cabang & Level Harga Kasir dihapus dari
   Pengaturan Toko.
