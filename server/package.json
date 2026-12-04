@@ -10,7 +10,8 @@
     "db:migrate": "node src/db/migrate.js",
     "db:seed": "node src/db/seed.js",
     "db:upgrade": "node src/db/upgrade.js",
-    "stock:recalculate": "node src/db/recalculate-stock-balances.js"
+    "stock:recalculate": "node src/db/recalculate-stock-balances.js",
+    "test": "node tests/run-all.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

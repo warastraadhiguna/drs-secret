@@ -231,7 +231,7 @@ export default function DashboardScreen({ canOpen, onOpenOrders, onOpenCustomer,
           label={`Laba kotor ${monthName}`}
           value={rupiah(sales.month.grossProfit)}
           sub="Omzet dikurangi HPP & biaya bonus"
-          note={pendingIndent ? `Sementara — HPP indent ${compactRupiah(sales.month.pendingIndentValue)} belum dihitung` : null}
+          note={pendingIndent ? `Sementara — HPP barang indent (nilai jual ${compactRupiah(sales.month.pendingIndentValue)}) belum dihitung` : null}
         />
         <StatTile
           label={`Poin BV ${monthName}`}
