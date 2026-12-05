@@ -26,7 +26,11 @@ function buildWaText(order) {
   if (Number(order.ppnAmount) > 0) lines.push(`PPN: ${rupiah(order.ppnAmount)}`);
   if (Number(order.shippingFee) > 0) lines.push(`Ongkir${order.shippingMethod ? ` (${order.shippingMethod})` : ''}: ${rupiah(order.shippingFee)}`);
   lines.push(`*Total: ${rupiah(order.totalDue)}*`);
-  if (Number(order.amountPaid) > 0 && Number(order.outstanding) > 0) lines.push(`Sudah dibayar: ${rupiah(order.amountPaid)}`, `*Sisa: ${rupiah(order.outstanding)}*`);
+  if (Number(order.returnCredit || 0) > 0) lines.push(`Retur barang: -${rupiah(order.returnCredit)}`);
+  if ((Number(order.amountPaid) > 0 || Number(order.returnCredit || 0) > 0) && Number(order.outstanding) > 0) {
+    if (Number(order.amountPaid) > 0) lines.push(`Sudah dibayar: ${rupiah(order.amountPaid)}`);
+    lines.push(`*Sisa: ${rupiah(order.outstanding)}*`);
+  }
   if (order.notes) lines.push('', order.notes);
   if (s.bankInfo && Number(order.outstanding) > 0) lines.push('', 'Transfer ke:', s.bankInfo);
   if (order.paymentStatus === 'paid') lines.push('', 'Status: LUNAS — terima kasih 🙏');
@@ -191,7 +195,15 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer }) {
           <div style={{ fontSize: 12, color: '#666' }}>{[order.customerCity, order.customerPhone].filter(Boolean).join(' · ')}</div>
         </div>
         <div className="summary-tile"><div className="label">Total tagihan</div><div className="value">{rupiah(order.totalDue)}</div></div>
-        <div className="summary-tile"><div className="label">Sudah dibayar</div><div className="value">{rupiah(order.amountPaid)}</div></div>
+        <div className="summary-tile">
+          <div className="label">Sudah dibayar</div><div className="value">{rupiah(order.amountPaid)}</div>
+          {Number(order.returnedAmount || 0) > 0 && (
+            <div style={{ fontSize: 12, color: '#666' }}>
+              Retur {rupiah(order.returnedAmount)}
+              {Number(order.returnCredit) > 0 ? ` (potong tagihan ${rupiah(order.returnCredit)})` : ' (dikembalikan)'}
+            </div>
+          )}
+        </div>
         <div className="summary-tile"><div className="label">Sisa</div><div className="value" style={{ color: Number(order.outstanding) > 0 && !voided ? '#b91c1c' : undefined }}>{rupiah(order.outstanding)}</div></div>
         <div className="summary-tile"><div className="label">Laba kotor</div><div className="value" style={{ fontSize: 16 }}>{rupiah(order.grossProfit)}</div><div style={{ fontSize: 12, color: '#666' }}>BV {Number(order.bvTotal)}</div></div>
       </div>

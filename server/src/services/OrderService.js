@@ -75,6 +75,13 @@ function parseShippingFee(raw) {
   return fee;
 }
 
+// Tagihan bersih invoice = total_due dikurangi bagian retur yang dipakai
+// mengurangi piutang (sales.return_credit, lihat SalesReturnService).
+// Sisa tagihan = netDue - amount_paid. Dipakai di SEMUA hitungan sisa.
+function netDue(sale) {
+  return new Decimal(sale.total_due).minus(sale.return_credit || 0);
+}
+
 function computePaymentStatus(totalDue, amountPaid) {
   const due = new Decimal(totalDue);
   const paid = new Decimal(amountPaid);
@@ -416,7 +423,7 @@ async function insertPayment(conn, sale, { paymentMethodId, amount, paymentDate,
   if (!amountDec.isInteger() || amountDec.lte(0)) {
     throw new HttpError(400, 'bad_request', 'Jumlah pembayaran harus rupiah bulat > 0');
   }
-  const remaining = new Decimal(sale.total_due).minus(sale.amount_paid);
+  const remaining = netDue(sale).minus(sale.amount_paid);
   if (amountDec.gt(remaining)) {
     throw new HttpError(400, 'overpayment', `Pembayaran melebihi sisa tagihan (sisa Rp${remaining.toFixed(0)})`);
   }
@@ -434,7 +441,7 @@ async function insertPayment(conn, sale, { paymentMethodId, amount, paymentDate,
   );
 
   const newPaid = new Decimal(sale.amount_paid).plus(amountDec);
-  const newStatus = computePaymentStatus(sale.total_due, newPaid);
+  const newStatus = computePaymentStatus(netDue(sale), newPaid);
   await conn.query(`UPDATE sales SET amount_paid = ?, payment_status = ? WHERE id = ?`, [newPaid.toFixed(0), newStatus, sale.id]);
 
   const label = `Invoice #${sale.invoice_number}`;
@@ -734,7 +741,7 @@ async function voidPayment(saleId, paymentId, { reason, userId }) {
     const newPaid = Decimal.max(new Decimal(sale.amount_paid).minus(payment.amount), 0);
     await conn.query(
       `UPDATE sales SET amount_paid = ?, payment_status = ? WHERE id = ?`,
-      [newPaid.toFixed(0), computePaymentStatus(sale.total_due, newPaid), saleId]
+      [newPaid.toFixed(0), computePaymentStatus(netDue(sale), newPaid), saleId]
     );
     const label = `Invoice #${sale.invoice_number}`;
     await JournalService.reverseOrderPaymentJournal(conn, { paymentId, label, entryDate: todayLocal(), createdBy: userId });
@@ -990,7 +997,9 @@ function formatOrderRow(row) {
     shippingFee: new Decimal(row.shipping_fee).toFixed(0),
     totalDue: new Decimal(row.total_due).toFixed(0),
     amountPaid: new Decimal(row.amount_paid).toFixed(0),
-    outstanding: new Decimal(row.total_due).minus(row.amount_paid).toFixed(0),
+    returnedAmount: new Decimal(row.returned_amount || 0).toFixed(0),
+    returnCredit: new Decimal(row.return_credit || 0).toFixed(0),
+    outstanding: netDue(row).minus(row.amount_paid).toFixed(0),
     paymentStatus: row.payment_status,
     bvTotal: new Decimal(row.bv_total || 0).toFixed(2),
     createdByName: row.created_by_name,
@@ -1043,7 +1052,7 @@ async function listOrders({ q, paymentStatus, shippingStatus, indent, status = '
   const [[summary]] = await pool.query(
     `SELECT COUNT(*) AS cnt,
             COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.total_due ELSE 0 END), 0) AS total_due,
-            COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.total_due - s.amount_paid ELSE 0 END), 0) AS outstanding
+            COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.total_due - s.amount_paid - s.return_credit ELSE 0 END), 0) AS outstanding
      FROM sales s WHERE ${whereSql}`,
     params
   );
@@ -1059,7 +1068,7 @@ async function listOrders({ q, paymentStatus, shippingStatus, indent, status = '
 
   // Total piutang toko (semua invoice aktif yang belum lunas), terlepas filter.
   const [[receivable]] = await pool.query(
-    `SELECT COALESCE(SUM(total_due - amount_paid), 0) AS outstanding, COUNT(*) AS cnt
+    `SELECT COALESCE(SUM(total_due - amount_paid - return_credit), 0) AS outstanding, COUNT(*) AS cnt
      FROM sales WHERE channel = 'order' AND status = 'completed' AND payment_status <> 'paid'`
   );
 
@@ -1194,6 +1203,8 @@ async function listShippingMethods() {
 }
 
 module.exports = {
+  netDue,
+  computePaymentStatus,
   previewOrder,
   createOrder,
   recordPayment,

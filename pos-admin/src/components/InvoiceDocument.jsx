@@ -10,6 +10,8 @@ export default function InvoiceDocument({ order }) {
   const hasShipping = Number(order.shippingFee) > 0;
   const outstanding = Number(order.outstanding);
   const paidSome = Number(order.amountPaid) > 0;
+  // Bagian retur yang memotong tagihan (sisanya sudah dikembalikan sbg uang).
+  const returnCredit = Number(order.returnCredit || 0);
   const stamp = order.status === 'voided' ? 'BATAL' : order.paymentStatus === 'paid' ? 'LUNAS' : null;
 
   return (
@@ -91,9 +93,10 @@ export default function InvoiceDocument({ order }) {
             )}
             {hasShipping && <tr><td>Ongkir{order.shippingMethod ? ` (${order.shippingMethod})` : ''}</td><td>{rupiah(order.shippingFee)}</td></tr>}
             <tr className="invoice-grand"><td>TOTAL</td><td>{rupiah(order.totalDue)}</td></tr>
-            {paidSome && outstanding > 0 && (
+            {returnCredit > 0 && <tr><td>Retur barang</td><td>-{rupiah(order.returnCredit)}</td></tr>}
+            {(paidSome || returnCredit > 0) && outstanding > 0 && (
               <>
-                <tr><td>Sudah dibayar</td><td>{rupiah(order.amountPaid)}</td></tr>
+                {paidSome && <tr><td>Sudah dibayar</td><td>{rupiah(order.amountPaid)}</td></tr>}
                 <tr className="invoice-grand"><td>SISA TAGIHAN</td><td>{rupiah(order.outstanding)}</td></tr>
               </>
             )}

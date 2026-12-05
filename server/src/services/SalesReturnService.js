@@ -33,13 +33,21 @@ const { logActivity } = require('./AuthService');
 
 const BRANCH_ID = 1;
 
-// Invoice (channel 'order') yang belum lunas tidak boleh diretur lewat sini —
-// retur selalu mengembalikan uang dari Kas/Bank, padahal uangnya belum
-// (seluruhnya) diterima. Void invoice / catat ulang dulu.
-function assertOrderReturnable(sale) {
-  if (sale.channel === 'order' && sale.payment_status !== 'paid') {
-    throw new HttpError(409, 'order_not_paid', 'Invoice ini belum lunas — retur hanya bisa untuk invoice yang sudah lunas');
+const PIUTANG_CODE = '1-201';
+
+// Cari nota yang diretur: nomor nota persis (mis. "INV-1132" / nomor struk
+// kasir) ATAU cukup nomor invoice ("1132" / "#1132").
+async function findSale(conn, input, { forUpdate = false } = {}) {
+  const key = String(input || '').trim();
+  const lock = forUpdate ? ' FOR UPDATE' : '';
+  const [[bySaleNumber]] = await conn.query(`SELECT * FROM sales WHERE sale_number = ?${lock}`, [key]);
+  if (bySaleNumber) return bySaleNumber;
+  const invoiceNo = key.replace(/^#/, '');
+  if (/^\d+$/.test(invoiceNo)) {
+    const [[byInvoice]] = await conn.query(`SELECT * FROM sales WHERE channel = 'order' AND invoice_number = ?${lock}`, [Number(invoiceNo)]);
+    if (byInvoice) return byInvoice;
   }
+  return null;
 }
 const KAS_CODE = '1-101';
 const BANK_CODE = '1-102';
@@ -59,7 +67,7 @@ function generateReturnNumber() {
 async function listSalesReturns() {
   const [rows] = await pool.query(
     `SELECT sr.id, sr.return_number, sr.return_date, sr.grand_total, sr.total_cost, sr.is_cash_refund, sr.reason,
-            s.sale_number, u.full_name AS processed_by_name
+            sr.receivable_credit, sr.refund_amount, s.sale_number, s.invoice_number, s.customer_name, u.full_name AS processed_by_name
      FROM sales_returns sr
      JOIN sales s ON s.id = sr.sale_id
      JOIN users u ON u.id = sr.processed_by
@@ -97,14 +105,13 @@ async function getSaleForReturn(saleNumber) {
   if (!saleNumber || !saleNumber.trim()) {
     throw new HttpError(400, 'bad_request', 'Nomor nota wajib diisi');
   }
-  const [[sale]] = await pool.query(`SELECT * FROM sales WHERE sale_number = ?`, [saleNumber.trim()]);
+  const sale = await findSale(pool, saleNumber);
   if (!sale) {
     throw new HttpError(404, 'sale_not_found', 'Nota tidak ditemukan');
   }
   if (sale.status !== 'completed') {
     throw new HttpError(409, 'sale_not_returnable', 'Nota ini sudah di-void, tidak bisa diretur');
   }
-  assertOrderReturnable(sale);
 
   const [items] = await pool.query(
     `SELECT si.id, si.product_id, p.name AS product_name, si.unit_id, un.name AS unit_name,
@@ -121,7 +128,14 @@ async function getSaleForReturn(saleNumber) {
   return {
     id: sale.id,
     saleNumber: sale.sale_number,
+    invoiceNumber: sale.invoice_number,
+    customerName: sale.customer_name,
     createdAt: sale.created_at,
+    // Info penyelesaian utk layar retur: nilai retur memotong sisa tagihan
+    // dulu, sisanya baru dikembalikan sbg uang.
+    outstanding: sale.channel === 'order'
+      ? Decimal.max(new Decimal(sale.total_due).minus(sale.amount_paid).minus(sale.return_credit || 0), 0).toFixed(0)
+      : '0',
     items: items.map((it) => ({
       ...it,
       // Baris indent yang belum dikirim tidak bisa diretur (barangnya belum diterima pelanggan).
@@ -144,10 +158,9 @@ async function createSalesReturn({ saleNumber, returnDate, items, isCashRefund =
   try {
     await conn.beginTransaction();
 
-    const [[sale]] = await conn.query(`SELECT * FROM sales WHERE sale_number = ? FOR UPDATE`, [saleNumber.trim()]);
+    const sale = await findSale(conn, saleNumber, { forUpdate: true });
     if (!sale) throw new HttpError(404, 'sale_not_found', 'Nota tidak ditemukan');
     if (sale.status !== 'completed') throw new HttpError(409, 'sale_not_returnable', 'Nota ini sudah di-void, tidak bisa diretur');
-    assertOrderReturnable(sale);
 
     // Satu gudang default utk semua transaksi (Bagian 5, sama seperti
     // seluruh SalesService/VoidService) — belum ada warehouse_id per shift.
@@ -229,11 +242,37 @@ async function createSalesReturn({ saleNumber, returnDate, items, isCashRefund =
 
     const returnNumber = generateReturnNumber();
 
+    // Penyelesaian nilai retur. Invoice (channel 'order'): nilai retur
+    // MEMOTONG SISA TAGIHAN dulu (Kredit Piutang Usaha) — pelanggan yang
+    // belum bayar tidak pernah "dikembalikan uang" yang belum ia bayar.
+    // Hanya kalau retur > sisa tagihan (sudah bayar lebih dari tagihan
+    // barunya), kelebihannya dikembalikan lewat Kas/Bank. Nota kasir: selalu
+    // refund penuh (perilaku lama).
+    let receivableCredit = new Decimal(0);
+    if (sale.channel === 'order') {
+      const outstanding = Decimal.max(new Decimal(sale.total_due).minus(sale.amount_paid).minus(sale.return_credit || 0), 0);
+      receivableCredit = Decimal.min(grandTotal, outstanding);
+    }
+    const refundAmount = grandTotal.minus(receivableCredit);
+
     await conn.query(
-      `INSERT INTO sales_returns (id, branch_id, return_number, sale_id, warehouse_id, return_date, is_cash_refund, reason, grand_total, total_cost, processed_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [returnId, BRANCH_ID, returnNumber, sale.id, warehouseId, returnDate, isCashRefund ? 1 : 0, reason.trim(), grandTotal.toFixed(0), totalCost.toFixed(0), userId]
+      `INSERT INTO sales_returns (id, branch_id, return_number, sale_id, warehouse_id, return_date, is_cash_refund, reason, grand_total, receivable_credit, refund_amount, total_cost, processed_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [returnId, BRANCH_ID, returnNumber, sale.id, warehouseId, returnDate, isCashRefund ? 1 : 0, reason.trim(), grandTotal.toFixed(0), receivableCredit.toFixed(0), refundAmount.toFixed(0), totalCost.toFixed(0), userId]
     );
+
+    if (sale.channel === 'order') {
+      const newReturnCredit = new Decimal(sale.return_credit || 0).plus(receivableCredit);
+      const netDue = new Decimal(sale.total_due).minus(newReturnCredit);
+      const paid = new Decimal(sale.amount_paid);
+      const status = paid.gte(netDue) ? 'paid' : paid.gt(0) ? 'partial' : 'unpaid';
+      await conn.query(
+        `UPDATE sales SET returned_amount = returned_amount + ?, return_credit = ?, payment_status = ? WHERE id = ?`,
+        [grandTotal.toFixed(0), newReturnCredit.toFixed(0), status, sale.id]
+      );
+    } else {
+      await conn.query(`UPDATE sales SET returned_amount = returned_amount + ? WHERE id = ?`, [grandTotal.toFixed(0), sale.id]);
+    }
 
     for (const row of itemRows) {
       await conn.query(
@@ -250,9 +289,15 @@ async function createSalesReturn({ saleNumber, returnDate, items, isCashRefund =
     const lines = [];
     if (grandTotal.gt(0)) {
       const returAccount = await AccountingService.getAccountByCode(RETUR_POTONGAN_PENJUALAN_CODE, conn);
-      const paymentAccount = await AccountingService.getAccountByCode(isCashRefund ? KAS_CODE : BANK_CODE, conn);
       lines.push({ accountId: returAccount.id, debit: grandTotal, description: 'Retur penjualan (mengurangi pendapatan)' });
-      lines.push({ accountId: paymentAccount.id, credit: grandTotal, description: isCashRefund ? 'Kas keluar (refund tunai)' : 'Bank keluar (refund non-tunai)' });
+      if (receivableCredit.gt(0)) {
+        const piutangAccount = await AccountingService.getAccountByCode(PIUTANG_CODE, conn);
+        lines.push({ accountId: piutangAccount.id, credit: receivableCredit, description: 'Mengurangi piutang invoice' });
+      }
+      if (refundAmount.gt(0)) {
+        const paymentAccount = await AccountingService.getAccountByCode(isCashRefund ? KAS_CODE : BANK_CODE, conn);
+        lines.push({ accountId: paymentAccount.id, credit: refundAmount, description: isCashRefund ? 'Kas keluar (refund tunai)' : 'Bank keluar (refund non-tunai)' });
+      }
     }
     if (totalCost.gt(0)) {
       const persediaanAccount = await AccountingService.getAccountByCode(PERSEDIAAN_CODE, conn);
@@ -278,7 +323,7 @@ async function createSalesReturn({ saleNumber, returnDate, items, isCashRefund =
       action: 'sales_return',
       entityType: 'sales_return',
       entityUuid: returnId,
-      description: `Retur penjualan ${returnNumber} dari nota ${sale.sale_number} — ${logParts.join('; ')}. Total Rp${grandTotal.toFixed(0)}. Alasan: ${reason.trim()}`,
+      description: `Retur penjualan ${returnNumber} dari nota ${sale.sale_number} — ${logParts.join('; ')}. Total Rp${grandTotal.toFixed(0)} (potong piutang Rp${receivableCredit.toFixed(0)}, refund Rp${refundAmount.toFixed(0)}). Alasan: ${reason.trim()}`,
     });
 
     await conn.commit();
@@ -290,6 +335,8 @@ async function createSalesReturn({ saleNumber, returnDate, items, isCashRefund =
       returnDate,
       isCashRefund: !!isCashRefund,
       grandTotal: grandTotal.toFixed(0),
+      receivableCredit: receivableCredit.toFixed(0),
+      refundAmount: refundAmount.toFixed(0),
       totalCost: totalCost.toFixed(0),
       items: itemRows,
       journalEntry,

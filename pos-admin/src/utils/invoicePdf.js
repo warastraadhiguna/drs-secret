@@ -144,8 +144,10 @@ export async function buildInvoicePdf(order) {
   }
   if (hasShipping) totals.push([`Ongkir${order.shippingMethod ? ` (${order.shippingMethod})` : ''}`, rupiah(order.shippingFee)]);
   totals.push(['TOTAL', rupiah(order.totalDue), true]);
-  if (Number(order.amountPaid) > 0 && Number(order.outstanding) > 0) {
-    totals.push(['Sudah dibayar', rupiah(order.amountPaid)]);
+  const returnCredit = Number(order.returnCredit || 0);
+  if (returnCredit > 0) totals.push(['Retur barang', `-${rupiah(order.returnCredit)}`]);
+  if ((Number(order.amountPaid) > 0 || returnCredit > 0) && Number(order.outstanding) > 0) {
+    if (Number(order.amountPaid) > 0) totals.push(['Sudah dibayar', rupiah(order.amountPaid)]);
     totals.push(['SISA TAGIHAN', rupiah(order.outstanding), true]);
   }
 

@@ -64,6 +64,18 @@ export default function SalesReturnsScreen() {
         .filter((it) => it.quantity > 0)
     : [];
 
+  // Perkiraan penyelesaian (angka pasti dihitung server): nilai retur =
+  // prorata subtotal baris asal; memotong sisa tagihan invoice dulu,
+  // sisanya dikembalikan sbg uang.
+  const estimate = sale
+    ? itemsToReturn.reduce((sum, it) => {
+        const row = sale.items.find((x) => x.id === it.saleItemId);
+        return sum + Math.round((Number(row.subtotal) * it.quantity) / Number(row.quantity));
+      }, 0)
+    : 0;
+  const estCredit = sale ? Math.min(estimate, Number(sale.outstanding || 0)) : 0;
+  const estRefund = estimate - estCredit;
+
   async function submitReturn() {
     if (!sale || itemsToReturn.length === 0 || !returnReason.trim()) return;
     setReturnSubmitting(true);
@@ -103,7 +115,7 @@ export default function SalesReturnsScreen() {
           <input
             className="input"
             style={{ width: 260 }}
-            placeholder="Nomor nota (mis. S1-20260922-...)"
+            placeholder="No. invoice (mis. 1132) atau nomor nota"
             value={saleNumberInput}
             onChange={(e) => setSaleNumberInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && lookupSale()}
@@ -116,7 +128,9 @@ export default function SalesReturnsScreen() {
         {sale && (
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px dashed #ddd' }}>
             <p style={{ fontSize: 13 }}>
-              Nota <strong>{sale.saleNumber}</strong> — {new Date(sale.createdAt).toLocaleString('id-ID')}
+              {sale.invoiceNumber ? <>Invoice <strong>#{sale.invoiceNumber}</strong></> : <>Nota <strong>{sale.saleNumber}</strong></>}
+              {sale.customerName ? ` — ${sale.customerName}` : ''} — {new Date(sale.createdAt).toLocaleString('id-ID')}
+              {Number(sale.outstanding) > 0 && <span style={{ color: '#b45309' }}> · sisa tagihan {rp(sale.outstanding)}</span>}
             </p>
 
             <table>
@@ -153,11 +167,20 @@ export default function SalesReturnsScreen() {
 
             <div className="inline-form" style={{ marginTop: 12 }}>
               <input className="input" type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} />
-              <select className="input" value={isCashRefund ? 'cash' : 'bank'} onChange={(e) => setIsCashRefund(e.target.value === 'cash')}>
-                <option value="cash">Tunai (refund dari Kas)</option>
-                <option value="bank">Non-tunai (refund dari Bank)</option>
-              </select>
+              {(estRefund > 0 || estimate === 0) && (
+                <select className="input" value={isCashRefund ? 'cash' : 'bank'} onChange={(e) => setIsCashRefund(e.target.value === 'cash')}>
+                  <option value="cash">Tunai (refund dari Kas)</option>
+                  <option value="bank">Non-tunai (refund dari Bank)</option>
+                </select>
+              )}
             </div>
+            {estimate > 0 && (
+              <p style={{ fontSize: 13, margin: '8px 0 0' }}>
+                Nilai retur ± <strong>{rp(estimate)}</strong>
+                {estCredit > 0 && <> — memotong sisa tagihan <strong>{rp(estCredit)}</strong></>}
+                {estRefund > 0 && <>{estCredit > 0 ? ', ' : ' — '}dikembalikan ke pelanggan <strong>{rp(estRefund)}</strong></>}
+              </p>
+            )}
             <div className="inline-form" style={{ marginTop: 8 }}>
               <input className="input" placeholder="Alasan retur (wajib)" style={{ flex: 1, minWidth: 260 }} value={returnReason} onChange={(e) => setReturnReason(e.target.value)} />
             </div>
@@ -174,7 +197,7 @@ export default function SalesReturnsScreen() {
         {returnResult && (
           <div style={{ marginTop: 16 }}>
             <div className="success-banner">
-              Retur {returnResult.returnNumber} tersimpan — nilai jual dikembalikan {rp(returnResult.grandTotal)}, HPP dibalik {rp(returnResult.totalCost)}
+              Retur {returnResult.returnNumber} tersimpan — nilai {rp(returnResult.grandTotal)}{Number(returnResult.receivableCredit) > 0 ? ` (memotong tagihan ${rp(returnResult.receivableCredit)})` : ''}{Number(returnResult.refundAmount) > 0 ? `, dikembalikan ${rp(returnResult.refundAmount)}` : ''}, HPP dibalik {rp(returnResult.totalCost)}
             </div>
             {returnResult.journalEntry && <JournalPreview entry={returnResult.journalEntry} accountLabel={accountLabel} />}
             <table style={{ marginTop: 8 }}>
@@ -196,16 +219,19 @@ export default function SalesReturnsScreen() {
 
       <div className="card">
         <table>
-          <thead><tr><th>No. Retur</th><th>Tanggal</th><th>No. Nota</th><th>Nilai Jual</th><th>HPP</th><th>Refund</th><th>Alasan</th></tr></thead>
+          <thead><tr><th>No. Retur</th><th>Tanggal</th><th>Nota</th><th>Nilai Jual</th><th>HPP</th><th>Penyelesaian</th><th>Alasan</th></tr></thead>
           <tbody>
             {salesReturns.map((r) => (
               <tr key={r.id}>
                 <td>{r.return_number}</td>
                 <td>{new Date(r.return_date).toLocaleDateString('id-ID')}</td>
-                <td>{r.sale_number}</td>
+                <td>{r.invoice_number ? `#${r.invoice_number}` : r.sale_number}{r.customer_name ? <div style={{ fontSize: 12, color: '#666' }}>{r.customer_name}</div> : null}</td>
                 <td>{rp(r.grand_total)}</td>
                 <td>{rp(r.total_cost)}</td>
-                <td>{r.is_cash_refund ? 'Tunai' : 'Non-tunai'}</td>
+                <td style={{ fontSize: 13 }}>
+                  {Number(r.receivable_credit) > 0 && <div>Potong tagihan {rp(r.receivable_credit)}</div>}
+                  {Number(r.refund_amount) > 0 && <div>Refund {r.is_cash_refund ? 'tunai' : 'transfer'} {rp(r.refund_amount)}</div>}
+                </td>
                 <td>{r.reason}</td>
               </tr>
             ))}

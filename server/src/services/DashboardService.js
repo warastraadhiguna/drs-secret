@@ -11,7 +11,7 @@
 // - Laba kotor = sales.gross_profit. Baris indent yang belum dipenuhi masih
 //   HPP 0 (lihat OrderService.fulfillIndent), jadi selama ada indent pending
 //   di periode itu angkanya SEMENTARA — ditandai lewat pendingIndentValue.
-// - Piutang = total_due - amount_paid (termasuk ongkir), sama dgn
+// - Piutang = total_due - amount_paid - return_credit (termasuk ongkir), sama dgn
 //   OrderService.listOrders.
 //
 // Semua SUM() dibungkus decimal.js sebelum dipakai (mysql2 mengembalikan
@@ -98,7 +98,7 @@ async function dailySeries(startDate, endDate) {
 async function actionItems(today) {
   const [[unpaid]] = await pool.query(
     `SELECT COUNT(*) AS cnt,
-            COALESCE(SUM(s.total_due - s.amount_paid), 0) AS outstanding,
+            COALESCE(SUM(s.total_due - s.amount_paid - s.return_credit), 0) AS outstanding,
             COALESCE(SUM(CASE WHEN s.due_date IS NOT NULL AND s.due_date < ? THEN 1 ELSE 0 END), 0) AS overdue
      FROM sales s
      WHERE ${ORDER_WHERE} AND s.payment_status <> 'paid'`,

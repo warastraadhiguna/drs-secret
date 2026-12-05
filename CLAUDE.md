@@ -124,8 +124,16 @@ hardcode 1 (memang toko tunggal).
   `total_due` = + ongkir. Jurnal: Piutang Usaha (1-201) saat invoice dibuat,
   pembayaran (`sale_payments`, bisa bertahap, dibatalkan lewat status
   'voided') Dr Kas/Bank Cr Piutang; ongkir → 4-203; HPP bonus → Beban Promosi
-  5-208. Void invoice wajib batalkan pembayaran dulu; retur hanya untuk
-  invoice lunas. Izin baru `customers.*`, `orders.*` (admin dapat semua).
+  5-208. Void invoice wajib batalkan pembayaran dulu & ditolak kalau sudah
+  ada retur. Izin baru `customers.*`, `orders.*` (admin dapat semua).
+- **Retur atas invoice** (5 Des 2026, migrasi `src/db/add-return-credit.js`):
+  nilai retur MEMOTONG SISA TAGIHAN dulu (Dr Retur 4-102 / Cr Piutang 1-201),
+  kelebihannya baru refund Kas/Bank. `sales.return_credit` (bagian potong
+  tagihan) & `sales.returned_amount` (total retur); `sales_returns.
+  receivable_credit` + `refund_amount` = `grand_total`. **Sisa tagihan di
+  mana pun = `total_due - amount_paid - return_credit`** (`OrderService.netDue`)
+  — Invoice, Pelanggan, Dashboard, pembayaran. Retur bisa dicari pakai
+  nomor invoice ("1132"). Nota kasir lama tetap refund penuh.
 - **Bonus/gratis**: `sale_items.is_bonus` — harga 0, tidak kena aturan HPP.
 - **BV**: `products.bv_points` → snapshot `sale_items.bv_points`, `sales.bv_total`.
 - **Cetak/PDF invoice A4**: `InvoiceDocument.jsx` (cetak browser) &
@@ -182,7 +190,10 @@ hardcode 1 (memang toko tunggal).
   Invoice lewat prop `initialTab` OrdersScreen), grafik omzet 30 hari + tabel,
   produk terlaris & pelanggan teratas bulan ini, stok paling sedikit,
   kebutuhan indent vs stok. Definisi angka sama dgn Invoice/Rekap BV
-  (invoice_date, `grand_total` tanpa ongkir). Belum ada stok minimum per produk.
+  (invoice_date, `grand_total` tanpa ongkir). Stok minimum per produk
+  (`products.min_stock`, base unit, NULL = tidak dipantau; migrasi
+  `add-min-stock.js`) → produk di bawah minimum tampil paling atas
+  ("Perlu beli lagi").
 - **Cetak daftar harga PDF utk pelanggan** (4 Des 2026): tombol di halaman
   Produk. `PriceListService` + GET `/api/admin/products/price-list` dan
   `/price-list/options` (izin `products.edit` = sama dgn halaman Produk;
@@ -209,7 +220,7 @@ Juga selesai: (9) rekap BV & produk jasa, (10) hapus sync & `pos-client-kasir`.
 - **Katalog BWL**: belum diisi (seed `PRODUCTS` kosong) — menunggu price list
   dari pemilik (nama, kode, satuan, harga jual, BV, harga beli/HPP awal, stok awal).
 - Belum ditangani di invoice: koreksi ongkir/isi invoice setelah tersimpan
-  (sekarang: void lalu buat ulang); retur sebagian atas invoice belum lunas.
+  (sekarang: void lalu buat ulang).
 - Sebelum online: lihat bagian berikut.
 
 ## Produksi / online

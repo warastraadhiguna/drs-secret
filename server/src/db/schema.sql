@@ -456,6 +456,12 @@ CREATE TABLE sales (
   shipped_by         CHAR(36)     NULL,
   total_due          INT          NOT NULL DEFAULT 0, -- grand_total + shipping_fee
   amount_paid        INT          NOT NULL DEFAULT 0,
+  -- Retur penjualan atas invoice ini: returned_amount = total nilai barang
+  -- yang diretur; return_credit = bagian yang dipakai MENGURANGI PIUTANG
+  -- (sisanya sudah dikembalikan tunai/transfer). Sisa tagihan =
+  -- total_due - amount_paid - return_credit.
+  returned_amount    INT          NOT NULL DEFAULT 0,
+  return_credit      INT          NOT NULL DEFAULT 0,
   payment_status     VARCHAR(10)  NOT NULL DEFAULT 'paid',     -- 'unpaid' | 'partial' | 'paid'
   due_date           DATE         NULL,              -- jatuh tempo (piutang)
   notes              TEXT         NULL,              -- catatan di invoice (mis. "FREE konsultasi")
@@ -968,6 +974,11 @@ CREATE TABLE sales_returns (
   is_cash_refund  TINYINT(1)   NOT NULL DEFAULT 1,
   reason          TEXT         NOT NULL,
   grand_total     INT          NOT NULL,
+  -- Penyelesaian nilai retur: receivable_credit = mengurangi piutang invoice
+  -- (Kredit Piutang Usaha), refund_amount = uang dikembalikan (Kas/Bank).
+  -- receivable_credit + refund_amount = grand_total.
+  receivable_credit INT        NOT NULL DEFAULT 0,
+  refund_amount   INT          NOT NULL DEFAULT 0,
   total_cost      INT          NOT NULL,
   processed_by    CHAR(36)     NOT NULL,
   created_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,

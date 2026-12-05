@@ -19,6 +19,7 @@ const STEPS = [
   'add-service-products.js',
   'remove-sync.js',
   'add-min-stock.js',
+  'add-return-credit.js',
 ];
 
 for (const step of STEPS) {

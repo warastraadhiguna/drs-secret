@@ -57,8 +57,8 @@ async function listCustomers({ q, includeInactive = false, page = 1, limit = 50 
      LEFT JOIN (
        SELECT customer_id,
               COUNT(*) AS order_count,
-              SUM(total_due) AS total_spent,
-              SUM(total_due - amount_paid) AS outstanding,
+              SUM(total_due - returned_amount) AS total_spent,
+              SUM(total_due - amount_paid - return_credit) AS outstanding,
               MAX(invoice_date) AS last_order_date
        FROM sales
        WHERE status = 'completed' AND customer_id IS NOT NULL
@@ -107,7 +107,7 @@ async function getCustomerDetail(id) {
   const row = await getCustomerRow(id);
 
   const [orders] = await pool.query(
-    `SELECT id, invoice_number, sale_number, invoice_date, created_at, status, total_due, amount_paid,
+    `SELECT id, invoice_number, sale_number, invoice_date, created_at, status, total_due, amount_paid, returned_amount, return_credit,
             payment_status, shipping_status, shipping_method, tracking_number
      FROM sales
      WHERE customer_id = ?
@@ -136,8 +136,9 @@ async function getCustomerDetail(id) {
   for (const o of orders) {
     if (o.status !== 'completed') continue;
     orderCount += 1;
-    totalSpent = totalSpent.plus(o.total_due);
-    outstanding = outstanding.plus(new Decimal(o.total_due).minus(o.amount_paid));
+    // Belanja bersih = tagihan dikurangi retur; sisa = tagihan - bayar - retur yg memotong piutang.
+    totalSpent = totalSpent.plus(new Decimal(o.total_due).minus(o.returned_amount));
+    outstanding = outstanding.plus(new Decimal(o.total_due).minus(o.amount_paid).minus(o.return_credit));
   }
 
   return {
