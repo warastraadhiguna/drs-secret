@@ -11,7 +11,7 @@ let lineSeq = 0;
 // Buat Invoice/Pesanan. Harga & total SELALU dari server (/admin/orders/quote)
 // — layar ini cuma mengirim produk/satuan/qty/bonus/diskon dan menampilkan
 // hasil hitungan server.
-export default function OrderCreateScreen({ onCreated, onCancel }) {
+export default function OrderCreateScreen({ onCreated, onCancel, copyFrom = null }) {
   const [customer, setCustomer] = useState(null);
   const [invoiceDate, setInvoiceDate] = useState(todayStr());
   const [dueDate, setDueDate] = useState('');
@@ -35,6 +35,70 @@ export default function OrderCreateScreen({ onCreated, onCancel }) {
   const [searchKey, setSearchKey] = useState(0);
   const [bundles, setBundles] = useState([]);
   const payAmountTouched = useRef(false);
+
+  // Salin dari invoice lain (tombol "Salin ke invoice baru" / "Koreksi" di
+  // detail invoice): isi ulang pelanggan, barang, paket, bonus, indent,
+  // diskon, ongkir & catatan. Harga TETAP dihitung ulang server (harga
+  // sekarang), bukan disalin.
+  useEffect(() => {
+    if (!copyFrom) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { customer: c } = await api.getCustomer(copyFrom.customerId);
+        if (cancelled) return;
+        setCustomer(c);
+        setShippingAddress(copyFrom.shippingAddress || c.address || '');
+        setShippingMethod(copyFrom.shippingMethod || '');
+        setShippingFee(Number(copyFrom.shippingFee) > 0 ? String(Number(copyFrom.shippingFee)) : '');
+        setNotes(copyFrom.notes || '');
+
+        const newLines = [];
+        const seenGroups = new Set();
+        const skipped = [];
+        let itemDiscountSum = 0;
+        for (const it of copyFrom.items) {
+          const isIndent = it.fulfillmentStatus === 'pending';
+          if (it.bundleGroup) {
+            if (seenGroups.has(it.bundleGroup)) continue;
+            seenGroups.add(it.bundleGroup);
+            const groupIndent = copyFrom.items.some((x) => x.bundleGroup === it.bundleGroup && x.fulfillmentStatus === 'pending');
+            lineSeq += 1;
+            newLines.push({ key: `l${lineSeq}`, kind: 'bundle', bundleId: it.bundleId, productName: it.bundleName, quantity: String(Number(it.bundleQty)), isIndent: groupIndent });
+            continue;
+          }
+          try {
+            const d = await api.getProductForSale(it.productId);
+            const discount = Number(it.discountAmount) || 0;
+            itemDiscountSum += discount;
+            lineSeq += 1;
+            newLines.push({
+              key: `l${lineSeq}`,
+              productId: d.product.id,
+              productName: d.product.name,
+              sku: d.product.sku,
+              units: d.units,
+              unitId: d.units.some((u) => u.unit_id === it.unitId) ? it.unitId : d.matchedUnit.unit_id,
+              quantity: String(Number(it.quantity)),
+              isBonus: !!it.isBonus,
+              isIndent,
+              discount: discount > 0 ? String(discount) : '',
+            });
+          } catch {
+            skipped.push(it.productName);
+          }
+        }
+        if (cancelled) return;
+        setLines(newLines);
+        const totalOnly = Number(copyFrom.discountTotal || 0) - itemDiscountSum;
+        if (totalOnly > 0) setTotalDiscount(String(totalOnly));
+        if (skipped.length > 0) setError(`Tidak ikut tersalin (produk nonaktif/tidak ditemukan): ${skipped.join(', ')}`);
+      } catch (err) {
+        if (!cancelled) setError(`Gagal menyalin invoice: ${err.message}`);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [copyFrom]);
 
   useEffect(() => {
     api.listPriceLevels().then((d) => {
@@ -180,6 +244,12 @@ export default function OrderCreateScreen({ onCreated, onCancel }) {
         <h2 style={{ margin: 0 }}>Buat Invoice</h2>
       </div>
       <div style={{ height: 12 }} />
+      {copyFrom && (
+        <div className="card" style={{ marginBottom: 12, padding: '10px 14px', background: '#eff6ff', fontSize: 13 }}>
+          Disalin dari <strong>Invoice #{copyFrom.invoiceNumber}</strong>{copyFrom.status === 'voided' ? ' (sudah di-void)' : ''} — periksa
+          lagi sebelum menyimpan. Harga dihitung ulang dengan harga saat ini; pembayaran tidak ikut tersalin.
+        </div>
+      )}
       <Banner type="error" message={error} onClose={() => setError(null)} />
 
       <div className="card" style={{ marginBottom: 16 }}>

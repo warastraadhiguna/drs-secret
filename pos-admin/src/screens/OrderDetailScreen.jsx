@@ -38,7 +38,7 @@ function buildWaText(order) {
   return lines.join('\n');
 }
 
-export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer }) {
+export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onCopy }) {
   const [order, setOrder] = useState(null);
   const [error, setError] = useState(null);
   const [info, setInfo] = useState(null);
@@ -106,6 +106,24 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer }) {
     const reason = window.prompt(`Void Invoice #${order.invoiceNumber}? Stok akan dikembalikan dan jurnal dibalik.\nTulis alasannya:`);
     if (!reason || !reason.trim()) return;
     run(() => api.voidOrder(orderId, reason.trim()), 'Invoice di-void');
+  }
+
+  // Koreksi = void invoice ini (tercatat, nomornya tidak dipakai ulang) lalu
+  // langsung buka salinannya di Buat Invoice utk dibetulkan. Invoice yang
+  // tersimpan tidak pernah diedit langsung (jurnal & stok sudah tercatat).
+  async function correctOrder() {
+    const reason = window.prompt(
+      `Koreksi Invoice #${order.invoiceNumber}:\ninvoice ini akan di-VOID (stok kembali, jurnal dibalik), lalu salinannya dibuka untuk dibetulkan dan disimpan sebagai invoice BARU (nomor baru).\n\nTulis alasan koreksi:`
+    );
+    if (!reason || !reason.trim()) return;
+    setBusy(true);
+    try {
+      const d = await api.voidOrder(orderId, `Koreksi: ${reason.trim()}`);
+      onCopy(d.order);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
   }
 
   function printInvoice() {
@@ -344,10 +362,22 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer }) {
         )}
       </div>
 
-      {!voided && (
-        <div style={{ marginTop: 16, textAlign: 'right' }}>
-          <button className="btn-danger" onClick={voidOrder} disabled={busy}>Void invoice</button>
-          {activePayments.length > 0 && <div style={{ fontSize: 12, color: '#888', marginTop: 4 }}>Batalkan semua pembayaran dulu sebelum void.</div>}
+      <div style={{ marginTop: 16, display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        {onCopy && (
+          <button className="btn-secondary" onClick={() => onCopy(order)} disabled={busy} title="Buat invoice baru berisi barang yang sama (mis. pelanggan pesan lagi)">
+            Salin ke invoice baru
+          </button>
+        )}
+        {!voided && onCopy && (
+          <button className="btn-secondary" onClick={correctOrder} disabled={busy || activePayments.length > 0} title="Void invoice ini lalu buat ulang dengan isi yang dibetulkan">
+            Koreksi invoice
+          </button>
+        )}
+        {!voided && <button className="btn-danger" onClick={voidOrder} disabled={busy}>Void invoice</button>}
+      </div>
+      {!voided && activePayments.length > 0 && (
+        <div style={{ fontSize: 12, color: '#888', marginTop: 4, textAlign: 'right' }}>
+          Koreksi/void: batalkan semua pembayaran dulu (lalu catat lagi di invoice yang baru).
         </div>
       )}
 

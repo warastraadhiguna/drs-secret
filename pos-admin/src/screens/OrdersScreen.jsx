@@ -22,6 +22,8 @@ const TABS = [
 export default function OrdersScreen({ initialMode = 'list', initialOrderId = null, initialTab = 'all', onOpenCustomer }) {
   const [mode, setMode] = useState(initialOrderId ? 'detail' : initialMode);
   const [orderId, setOrderId] = useState(initialOrderId);
+  // Invoice yang sedang disalin ke Buat Invoice (Salin / Koreksi).
+  const [copySource, setCopySource] = useState(null);
   const [tab, setTab] = useState(TABS.some((t) => t.key === initialTab) ? initialTab : 'all');
   const [q, setQ] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -45,17 +47,25 @@ export default function OrdersScreen({ initialMode = 'list', initialOrderId = nu
   if (mode === 'create') {
     return (
       <OrderCreateScreen
-        onCancel={initialMode === 'create' ? null : () => setMode('list')}
-        onCreated={(order) => { setOrderId(order.id); setMode('detail'); }}
+        key={copySource ? `copy-${copySource.id}` : 'new'}
+        copyFrom={copySource}
+        onCancel={
+          copySource
+            ? () => { setOrderId(copySource.id); setCopySource(null); setMode('detail'); }
+            : initialMode === 'create' ? null : () => setMode('list')
+        }
+        onCreated={(order) => { setCopySource(null); setOrderId(order.id); setMode('detail'); }}
       />
     );
   }
   if (mode === 'detail' && orderId) {
     return (
       <OrderDetailScreen
+        key={orderId}
         orderId={orderId}
         onBack={() => { setMode('list'); setOrderId(null); }}
         onOpenCustomer={onOpenCustomer}
+        onCopy={(order) => { setCopySource(order); setMode('create'); }}
       />
     );
   }

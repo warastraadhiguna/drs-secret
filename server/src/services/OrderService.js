@@ -1152,6 +1152,7 @@ async function getOrderDetail(saleId) {
       productId: it.product_id,
       productName: it.product_name,
       sku: it.sku,
+      unitId: it.unit_id,
       unitName: it.unit_name,
       quantity: new Decimal(it.quantity).toFixed(4),
       sellingPrice: new Decimal(it.selling_price).toFixed(0),

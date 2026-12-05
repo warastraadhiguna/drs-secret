@@ -219,8 +219,12 @@ Juga selesai: (9) rekap BV & produk jasa, (10) hapus sync & `pos-client-kasir`.
 
 - **Katalog BWL**: belum diisi (seed `PRODUCTS` kosong) — menunggu price list
   dari pemilik (nama, kode, satuan, harga jual, BV, harga beli/HPP awal, stok awal).
-- Belum ditangani di invoice: koreksi ongkir/isi invoice setelah tersimpan
-  (sekarang: void lalu buat ulang).
+- Koreksi invoice (5 Des 2026): invoice tersimpan TIDAK pernah diedit
+  langsung. Detail invoice punya "Salin ke invoice baru" & "Koreksi invoice"
+  (= void dgn alasan "Koreksi: ..." lalu buka salinannya) →
+  `OrderCreateScreen` prop `copyFrom` (detail order) mengisi ulang pelanggan,
+  barang/paket/bonus/indent, diskon, ongkir, catatan; harga dihitung ulang,
+  pembayaran tidak ikut. Uji: `tests/test-copy-order.js`.
 - Sebelum online: lihat bagian berikut.
 
 ## Produksi / online
