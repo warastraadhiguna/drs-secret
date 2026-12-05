@@ -18,6 +18,7 @@ const STEPS = [
   'add-supplier-payments.js',
   'add-service-products.js',
   'remove-sync.js',
+  'add-min-stock.js',
 ];
 
 for (const step of STEPS) {

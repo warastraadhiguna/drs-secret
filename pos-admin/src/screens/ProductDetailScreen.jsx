@@ -11,7 +11,7 @@ export default function ProductDetailScreen({ productId, onBack }) {
   const [error, setError] = useState(null);
   const [info, setInfo] = useState(null);
 
-  const [editForm, setEditForm] = useState({ name: '', sku: '', categoryId: '', isActive: true, bvPoints: '', isService: false });
+  const [editForm, setEditForm] = useState({ name: '', sku: '', categoryId: '', isActive: true, bvPoints: '', isService: false, minStock: '' });
   const [newUnit, setNewUnit] = useState({ unitId: '', conversionFactor: '' });
   const [newBarcode, setNewBarcode] = useState({ unitId: '', barcode: '' });
   const [newPrice, setNewPrice] = useState({ unitId: '', priceLevelId: '', minQtyBase: '0', price: '' });
@@ -23,7 +23,7 @@ export default function ProductDetailScreen({ productId, onBack }) {
   function reload() {
     api.getProduct(productId).then((d) => {
       setDetail(d);
-      setEditForm({ name: d.product.name, sku: d.product.sku || '', categoryId: d.product.category_id || '', isActive: !!d.product.is_active, bvPoints: d.product.bv_points !== undefined && d.product.bv_points !== null ? String(Number(d.product.bv_points)) : '', isService: !!d.product.is_service });
+      setEditForm({ name: d.product.name, sku: d.product.sku || '', categoryId: d.product.category_id || '', isActive: !!d.product.is_active, bvPoints: d.product.bv_points !== undefined && d.product.bv_points !== null ? String(Number(d.product.bv_points)) : '', isService: !!d.product.is_service, minStock: d.product.min_stock === null || d.product.min_stock === undefined ? '' : String(Number(d.product.min_stock)) });
     }).catch((err) => setError(err.message));
   }
 
@@ -202,6 +202,13 @@ export default function ProductDetailScreen({ productId, onBack }) {
             <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 4 }}>Poin BV (per {detail.product.base_unit_name})</label>
             <input className="input" style={{ width: '100%' }} type="number" min="0" step="0.01" placeholder="0" value={editForm.bvPoints} onChange={(e) => setEditForm({ ...editForm, bvPoints: e.target.value })} />
           </div>
+          {!editForm.isService && (
+            <div style={{ marginBottom: 12 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 4 }}>Stok minimum ({detail.product.base_unit_name})</label>
+              <input className="input" style={{ width: '100%' }} type="number" min="0" step="any" placeholder="kosong = tidak dipantau" value={editForm.minStock} onChange={(e) => setEditForm({ ...editForm, minStock: e.target.value })} />
+              <div style={{ fontSize: 12, color: '#888' }}>Stok di bawah/sama dengan angka ini muncul di Dashboard sebagai "perlu beli lagi".</div>
+            </div>
+          )}
           <div style={{ marginBottom: 8 }}>
             <label style={{ fontSize: 14 }}>
               <input type="checkbox" checked={editForm.isService} onChange={(e) => setEditForm({ ...editForm, isService: e.target.checked })} /> Jasa / non-stok

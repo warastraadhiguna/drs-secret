@@ -330,9 +330,13 @@ export default function DashboardScreen({ canOpen, onOpenOrders, onOpenCustomer,
         <div className="card dash-panel">
           <div className="dash-panel-head">
             <div>
-              <h3>Stok paling sedikit</h3>
+              <h3>{lowStock.belowMinCount > 0 ? 'Perlu beli lagi' : 'Stok paling sedikit'}</h3>
               <div className="dash-muted">
-                {lowStock.outOfStockCount > 0 ? `${lowStock.outOfStockCount} produk habis` : 'Tidak ada produk yang habis'}
+                {[
+                  lowStock.belowMinCount > 0 ? `${lowStock.belowMinCount} produk di bawah stok minimum` : null,
+                  lowStock.outOfStockCount > 0 ? `${lowStock.outOfStockCount} produk habis` : 'Tidak ada produk yang habis',
+                ].filter(Boolean).join(' · ')}
+                {lowStock.monitoredCount === 0 && ' · atur stok minimum di halaman Produk'}
               </div>
             </div>
             {canOpen('stock') && (
@@ -348,7 +352,8 @@ export default function DashboardScreen({ canOpen, onOpenOrders, onOpenCustomer,
                 return (
                   <li key={p.productId}>
                     <span className="dash-rank-name">{p.productName}</span>
-                    <span className={`status-pill ${out ? 'dash-pill-out' : 'dash-pill-low'}`}>
+                    {p.minStock !== null && <span className="dash-rank-meta">min {qty(p.minStock)}</span>}
+                    <span className={`status-pill ${out ? 'dash-pill-out' : p.belowMin || p.minStock === null ? 'dash-pill-low' : 'dash-pill-ok'}`}>
                       {out ? 'Habis' : `${qty(p.stockQty)} ${p.baseUnitName}`}
                     </span>
                   </li>

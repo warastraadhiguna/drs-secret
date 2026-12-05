@@ -187,35 +187,43 @@ async function topCustomers(startDate, endDate) {
   }));
 }
 
-// Belum ada stok minimum per produk — tampilkan barang aktif (bukan jasa)
-// dengan stok paling sedikit, habis duluan.
+// Barang aktif (bukan jasa) yang perlu diperhatikan: yang stoknya sudah di
+// bawah/sama dgn stok minimum (products.min_stock, kalau diisi) tampil
+// PALING ATAS, lalu sisanya urut stok paling sedikit (habis duluan).
+const STOCK_JOIN = `LEFT JOIN (SELECT product_id, SUM(qty_base) AS stock_qty FROM stock_balances GROUP BY product_id) b
+       ON b.product_id = p.id`;
 async function lowStock() {
   const [rows] = await pool.query(
-    `SELECT p.id AS product_id, p.name AS product_name, u.name AS base_unit_name,
-            COALESCE(b.stock_qty, 0) AS stock_qty
+    `SELECT p.id AS product_id, p.name AS product_name, u.name AS base_unit_name, p.min_stock,
+            COALESCE(b.stock_qty, 0) AS stock_qty,
+            (p.min_stock IS NOT NULL AND COALESCE(b.stock_qty, 0) <= p.min_stock) AS below_min
      FROM products p
      JOIN units u ON u.id = p.base_unit_id
-     LEFT JOIN (SELECT product_id, SUM(qty_base) AS stock_qty FROM stock_balances GROUP BY product_id) b
-       ON b.product_id = p.id
+     ${STOCK_JOIN}
      WHERE p.is_active = 1 AND p.is_service = 0
-     ORDER BY stock_qty ASC, p.name
+     ORDER BY below_min DESC, stock_qty ASC, p.name
      LIMIT ?`,
     [LOW_STOCK_LIMIT]
   );
-  const [[out]] = await pool.query(
-    `SELECT COUNT(*) AS cnt
+  const [[counts]] = await pool.query(
+    `SELECT COALESCE(SUM(COALESCE(b.stock_qty, 0) <= 0), 0) AS out_cnt,
+            COALESCE(SUM(p.min_stock IS NOT NULL AND COALESCE(b.stock_qty, 0) <= p.min_stock), 0) AS below_cnt,
+            COALESCE(SUM(p.min_stock IS NOT NULL), 0) AS monitored_cnt
      FROM products p
-     LEFT JOIN (SELECT product_id, SUM(qty_base) AS stock_qty FROM stock_balances GROUP BY product_id) b
-       ON b.product_id = p.id
-     WHERE p.is_active = 1 AND p.is_service = 0 AND COALESCE(b.stock_qty, 0) <= 0`
+     ${STOCK_JOIN}
+     WHERE p.is_active = 1 AND p.is_service = 0`
   );
   return {
-    outOfStockCount: Number(out.cnt),
+    outOfStockCount: Number(counts.out_cnt),
+    belowMinCount: Number(counts.below_cnt),
+    monitoredCount: Number(counts.monitored_cnt),
     products: rows.map((r) => ({
       productId: r.product_id,
       productName: r.product_name,
       baseUnitName: r.base_unit_name,
       stockQty: qty(r.stock_qty),
+      minStock: r.min_stock === null ? null : qty(r.min_stock),
+      belowMin: !!Number(r.below_min),
     })),
   };
 }

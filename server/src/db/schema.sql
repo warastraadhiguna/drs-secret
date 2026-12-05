@@ -162,6 +162,9 @@ CREATE TABLE products (
   -- stok — tidak dicek/dipotong stoknya, HPP 0, tidak bisa dibeli,
   -- dipakai internal, diretur, atau di-opname.
   is_service    TINYINT(1)   NOT NULL DEFAULT 0,
+  -- Batas stok minimum (dalam BASE unit). Stok <= nilai ini = "perlu beli
+  -- lagi" di Dashboard. NULL = tidak dipantau.
+  min_stock     DECIMAL(18,4) NULL,
   is_active     TINYINT(1)   NOT NULL DEFAULT 1,
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

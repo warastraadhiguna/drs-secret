@@ -132,7 +132,7 @@ async function listProducts({ search, page = 1, limit = 20 } = {}) {
   const offset = (safePage - 1) * safeLimit;
 
   const [rows] = await pool.query(
-    `SELECT p.id, p.sku, p.name, p.is_active, p.category_id, p.base_unit_id, p.bv_points, p.is_service,
+    `SELECT p.id, p.sku, p.name, p.is_active, p.category_id, p.base_unit_id, p.bv_points, p.is_service, p.min_stock,
             c.name AS category_name, u.name AS base_unit_name
      FROM products p
      LEFT JOIN product_categories c ON c.id = p.category_id
@@ -147,7 +147,7 @@ async function listProducts({ search, page = 1, limit = 20 } = {}) {
 
 async function getProductDetail(productId) {
   const [[product]] = await pool.query(
-    `SELECT p.id, p.sku, p.name, p.is_active, p.category_id, p.base_unit_id, p.bv_points, p.is_service,
+    `SELECT p.id, p.sku, p.name, p.is_active, p.category_id, p.base_unit_id, p.bv_points, p.is_service, p.min_stock,
             c.name AS category_name, u.name AS base_unit_name
      FROM products p
      LEFT JOIN product_categories c ON c.id = p.category_id
@@ -262,6 +262,14 @@ async function deleteProduct(productId) {
 // (conversion_factor=1, is_base_unit=1) — wajib ada supaya bisa langsung
 // dipakai transaksi (Bagian 5 poin 8: base unit + konversi).
 // bvPoints = poin BV per 1 satuan DASAR.
+// Stok minimum (base unit). Kosong = tidak dipantau (NULL).
+function parseMinStock(raw) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) throw new HttpError(400, 'bad_request', 'Stok minimum harus angka >= 0');
+  return n;
+}
+
 function parseBv(raw) {
   if (raw === undefined || raw === null || raw === '') return 0;
   const n = Number(raw);
@@ -269,7 +277,7 @@ function parseBv(raw) {
   return n;
 }
 
-async function createProduct({ name, sku, categoryId, baseUnitId, bvPoints, isService }) {
+async function createProduct({ name, sku, categoryId, baseUnitId, bvPoints, isService, minStock }) {
   if (!name || !name.trim()) {
     throw new HttpError(400, 'bad_request', 'Nama produk wajib diisi');
   }
@@ -282,9 +290,9 @@ async function createProduct({ name, sku, categoryId, baseUnitId, bvPoints, isSe
   try {
     await conn.beginTransaction();
     await conn.query(
-      `INSERT INTO products (id, category_id, base_unit_id, sku, name, bv_points, is_service, is_active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
-      [productId, categoryId || null, baseUnitId, sku || null, name.trim(), parseBv(bvPoints), isService ? 1 : 0]
+      `INSERT INTO products (id, category_id, base_unit_id, sku, name, bv_points, is_service, min_stock, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [productId, categoryId || null, baseUnitId, sku || null, name.trim(), parseBv(bvPoints), isService ? 1 : 0, isService ? null : parseMinStock(minStock)]
     );
     await conn.query(
       `INSERT INTO product_units (id, product_id, unit_id, conversion_factor, is_base_unit)
@@ -309,7 +317,7 @@ async function createProduct({ name, sku, categoryId, baseUnitId, bvPoints, isSe
 // unit produk yang sudah punya histori stok/transaksi akan merusak semantik
 // stock_balances & HPP (semua dihitung dalam base unit). Kalau salah pilih
 // base unit, buat produk baru.
-async function updateProduct(productId, { name, sku, categoryId, isActive, bvPoints, isService }) {
+async function updateProduct(productId, { name, sku, categoryId, isActive, bvPoints, isService, minStock }) {
   const [[existing]] = await pool.query(`SELECT * FROM products WHERE id = ?`, [productId]);
   if (!existing) {
     throw new HttpError(404, 'product_not_found', 'Produk tidak ditemukan');
@@ -320,6 +328,8 @@ async function updateProduct(productId, { name, sku, categoryId, isActive, bvPoi
   const newIsActive = isActive !== undefined ? (isActive ? 1 : 0) : existing.is_active;
   const newBv = bvPoints !== undefined ? parseBv(bvPoints) : existing.bv_points;
   let newIsService = isService !== undefined ? (isService ? 1 : 0) : existing.is_service;
+  // Jasa tidak punya stok -> stok minimum tidak bermakna.
+  const newMinStock = newIsService ? null : minStock !== undefined ? parseMinStock(minStock) : existing.min_stock;
   if (newIsService !== existing.is_service) {
     // Ganti barang <-> jasa cuma boleh kalau produk belum pernah punya
     // pergerakan stok — kalau sudah, stok/HPP-nya jadi tidak bermakna.
@@ -331,8 +341,8 @@ async function updateProduct(productId, { name, sku, categoryId, isActive, bvPoi
 
   try {
     await pool.query(
-      `UPDATE products SET name = ?, sku = ?, category_id = ?, is_active = ?, bv_points = ?, is_service = ? WHERE id = ?`,
-      [newName, newSku, newCategoryId, newIsActive, newBv, newIsService, productId]
+      `UPDATE products SET name = ?, sku = ?, category_id = ?, is_active = ?, bv_points = ?, is_service = ?, min_stock = ? WHERE id = ?`,
+      [newName, newSku, newCategoryId, newIsActive, newBv, newIsService, newMinStock, productId]
     );
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') {

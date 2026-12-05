@@ -69,4 +69,17 @@ runSuite(async () => {
   const noPay = await DashboardService.getDashboard({ includePayables: false });
   check('tanpa izin utang -> payables tidak dikirim', noPay.payables === null);
 
+  // Stok minimum: Toner (stok 1) min 2 -> perlu beli lagi, tampil paling atas
+  // walau Eye Cream (stok 0) lebih sedikit; Serum (stok 7) min 5 -> aman.
+  await ProductService.updateProduct(B, { minStock: 2 });
+  await ProductService.updateProduct(A, { minStock: 5 });
+  const ls = (await DashboardService.getDashboard({ includePayables: false })).lowStock;
+  check('stok minimum: 1 produk di bawah minimum, 2 dipantau', ls.belowMinCount === 1 && ls.monitoredCount === 2, JSON.stringify({ b: ls.belowMinCount, m: ls.monitoredCount }));
+  check('produk di bawah minimum tampil paling atas', ls.products[0].productName === 'Toner T2' && ls.products[0].belowMin && ls.products[0].minStock === '2.0000');
+  check('Serum di atas minimum tidak ditandai', !ls.products.find((x) => x.productName === 'Serum 9').belowMin);
+  const { req: r2 } = require('./_helpers');
+  await ProductService.updateProduct(B, { minStock: '' });
+  const [[cleared]] = await r2('config/db').query('SELECT min_stock FROM products WHERE id = ?', [B]);
+  check('stok minimum bisa dikosongkan (tidak dipantau)', cleared.min_stock === null);
+
 });
