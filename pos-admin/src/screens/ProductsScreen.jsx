@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import Banner from '../components/Banner.jsx';
+import { todayStr } from '../utils/format.js';
+import { downloadPriceListPdf } from '../utils/priceListPdf.js';
 
 const PAGE_SIZE = 20;
 
@@ -14,6 +16,12 @@ export default function ProductsScreen({ onSelectProduct }) {
   const [error, setError] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ name: '', sku: '', categoryId: '', baseUnitId: '', isService: false });
+  // Cetak daftar harga (PDF utk pelanggan). Pilihan level & kategori diambil
+  // dari jalur daftar harga sendiri (izin sama dgn halaman ini).
+  const [showPrint, setShowPrint] = useState(false);
+  const [printOptions, setPrintOptions] = useState(null);
+  const [printForm, setPrintForm] = useState({ priceLevelIds: [], categoryId: '', showBv: true, includeBundles: true, effectiveDate: todayStr() });
+  const [printing, setPrinting] = useState(false);
 
   function reload(targetPage = page) {
     api.listProducts({ q: query, page: targetPage, limit: PAGE_SIZE })
@@ -49,6 +57,50 @@ export default function ProductsScreen({ onSelectProduct }) {
 
   const totalPages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
 
+  function openPrint() {
+    setShowPrint(true);
+    setShowCreate(false);
+    if (printOptions) return;
+    api.getPriceListOptions()
+      .then((opts) => {
+        setPrintOptions(opts);
+        const ecer = opts.priceLevels.find((l) => l.name.toLowerCase() === 'ecer') || opts.priceLevels[0];
+        setPrintForm((f) => ({ ...f, priceLevelIds: ecer ? [ecer.id] : [] }));
+      })
+      .catch((err) => setError(err.message));
+  }
+
+  function togglePrintLevel(id) {
+    setPrintForm((f) => ({
+      ...f,
+      priceLevelIds: f.priceLevelIds.includes(id) ? f.priceLevelIds.filter((x) => x !== id) : [...f.priceLevelIds, id],
+    }));
+  }
+
+  async function submitPrint(e) {
+    e.preventDefault();
+    if (printForm.priceLevelIds.length === 0) {
+      setError('Pilih minimal satu level harga');
+      return;
+    }
+    // Urutan kolom harga ikut urutan level di daftar, bukan urutan klik.
+    const orderedIds = printOptions.priceLevels.map((l) => l.id).filter((id) => printForm.priceLevelIds.includes(id));
+    setPrinting(true);
+    try {
+      const { priceList } = await api.getPriceList({
+        priceLevelIds: orderedIds,
+        categoryId: printForm.categoryId || null,
+        includeBundles: printForm.includeBundles && !printForm.categoryId,
+      });
+      await downloadPriceListPdf(priceList, { effectiveDate: printForm.effectiveDate || todayStr(), showBv: printForm.showBv });
+      setError(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPrinting(false);
+    }
+  }
+
   async function submitCreate(e) {
     e.preventDefault();
     if (!form.name.trim() || !form.baseUnitId) {
@@ -71,6 +123,64 @@ export default function ProductsScreen({ onSelectProduct }) {
     <div>
       <h2>Produk</h2>
       <Banner type="error" message={error} onClose={() => setError(null)} />
+
+      {showPrint && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h3 style={{ marginTop: 0 }}>Cetak Daftar Harga (PDF)</h3>
+          <p style={{ fontSize: 13, color: '#666', marginTop: -6 }}>
+            Untuk dikirim ke pelanggan: kode, nama, satuan, harga jual{printForm.showBv ? ', dan poin BV' : ''}. Harga beli, HPP, dan stok tidak ikut.
+            Hanya produk aktif yang sudah punya harga; produk jasa tidak dicetak.
+          </p>
+          {!printOptions ? (
+            <p style={{ fontSize: 13, color: '#666' }}>Memuat pilihan...</p>
+          ) : (
+            <form onSubmit={submitPrint}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Level harga</div>
+                  {printOptions.priceLevels.map((l) => (
+                    <label key={l.id} style={{ display: 'block', fontSize: 13 }}>
+                      <input type="checkbox" checked={printForm.priceLevelIds.includes(l.id)} onChange={() => togglePrintLevel(l.id)} /> {l.name}
+                    </label>
+                  ))}
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Kategori</div>
+                  <select className="input" value={printForm.categoryId} onChange={(e) => setPrintForm({ ...printForm, categoryId: e.target.value })}>
+                    <option value="">Semua kategori</option>
+                    {printOptions.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Berlaku mulai</div>
+                  <input className="input" type="date" value={printForm.effectiveDate} onChange={(e) => setPrintForm({ ...printForm, effectiveDate: e.target.value })} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Isi</div>
+                  <label style={{ display: 'block', fontSize: 13 }}>
+                    <input type="checkbox" checked={printForm.showBv} onChange={(e) => setPrintForm({ ...printForm, showBv: e.target.checked })} /> Tampilkan poin BV
+                  </label>
+                  <label
+                    style={{ display: 'block', fontSize: 13, color: printForm.categoryId || printOptions.activeBundleCount === 0 ? '#999' : undefined }}
+                    title={printForm.categoryId ? 'Paket promo hanya ikut kalau mencetak semua kategori' : printOptions.activeBundleCount === 0 ? 'Belum ada paket promo aktif' : undefined}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={printForm.includeBundles && !printForm.categoryId && printOptions.activeBundleCount > 0}
+                      disabled={!!printForm.categoryId || printOptions.activeBundleCount === 0}
+                      onChange={(e) => setPrintForm({ ...printForm, includeBundles: e.target.checked })}
+                    /> Sertakan paket promo ({printOptions.activeBundleCount})
+                  </label>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+                <button className="btn-primary" type="submit" disabled={printing}>{printing ? 'Membuat PDF...' : 'Unduh PDF'}</button>
+                <button className="btn-secondary" type="button" onClick={() => setShowPrint(false)}>Tutup</button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
 
       {showCreate && (
         <div className="card" style={{ marginBottom: 16 }}>
@@ -106,7 +216,8 @@ export default function ProductsScreen({ onSelectProduct }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <button className="btn-primary" onClick={() => setShowCreate(true)}>+ Tambah Produk</button>
+          <button className="btn-primary" onClick={() => { setShowCreate(true); setShowPrint(false); }}>+ Tambah Produk</button>
+          <button className="btn-secondary" onClick={openPrint}>Cetak Daftar Harga (PDF)</button>
         </div>
         <table>
           <thead><tr><th>SKU</th><th>Nama</th><th>Kategori</th><th>Satuan Dasar</th><th>Status</th><th></th></tr></thead>

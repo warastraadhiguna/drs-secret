@@ -1,5 +1,6 @@
 const express = require('express');
 const ProductService = require('../services/ProductService');
+const PriceListService = require('../services/PriceListService');
 const asyncHandler = require('../utils/asyncHandler');
 const { requireAuth, requirePermission } = require('../middleware/auth');
 
@@ -18,6 +19,24 @@ router.get('/', requirePermission('products', 'edit'), asyncHandler(async (req, 
   const { q, page, limit } = req.query;
   const result = await ProductService.listProducts({ search: q, page, limit });
   res.json(result);
+}));
+
+// GET /api/admin/products/price-list?priceLevelIds=a,b&categoryId=&includeBundles=1
+// — data daftar harga utk pelanggan (PDF dibuat di browser). Izin sama dgn
+// halaman Produk: siapa pun yang bisa membuka Produk boleh mencetak. HARUS
+// di atas '/:id', kalau tidak "price-list" ditangkap sebagai id produk.
+router.get('/price-list/options', requirePermission('products', 'edit'), asyncHandler(async (req, res) => {
+  res.json(await PriceListService.getOptions());
+}));
+
+router.get('/price-list', requirePermission('products', 'edit'), asyncHandler(async (req, res) => {
+  const { priceLevelIds, categoryId, includeBundles } = req.query;
+  const priceList = await PriceListService.getPriceList({
+    priceLevelIds,
+    categoryId: categoryId || null,
+    includeBundles: includeBundles !== '0',
+  });
+  res.json({ priceList });
 }));
 
 router.get('/:id', requirePermission('products', 'edit'), asyncHandler(async (req, res) => {

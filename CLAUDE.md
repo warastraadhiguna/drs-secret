@@ -63,6 +63,11 @@ cd ../pos-admin && npm run build   # lalu buka http://localhost:4001
 - Rute kasir warisan (`/api/shifts`, checkout `/api/sales`, `/api/sale-drafts`,
   pecahan uang, user kasir PIN di seed) masih ada di server tapi tidak dipakai
   — semua penjualan lewat Invoice/Pesanan.
+- **Uji**: `cd server && npm test` (atau `npm test -- orders` utk satu paket) —
+  `tests/run-all.js` mereset & memakai DB terpisah **`pos_drs_test`** per paket,
+  `pos_drs` tidak tersentuh; ditolak di `NODE_ENV=production`, dan file uji
+  menolak DB yang tidak berakhiran `_test`. Fitur baru → tambah
+  `tests/test-<fitur>.js` (pakai `tests/_helpers.js`).
 - `mysql` CLI tidak ada di PATH — query ad-hoc pakai Node one-liner dari
   `server/`: `node -e "require('dotenv').config(); const p=require('./src/config/db'); p.query('SELECT 1').then(([r])=>{console.log(r);p.end()})"`.
 
@@ -87,7 +92,10 @@ cd ../pos-admin && npm run build   # lalu buka http://localhost:4001
 
 **Mode SQL ketat** dipaksa per koneksi di `config/db.js` (sama dgn MariaDB
 strict di server) — jangan dihapus; bug yang lolos di MySQL longgar akan
-meledak di produksi.
+meledak di produksi. **Zona waktu WIB** juga dipaksa di `config/db.js`
+(`process.env.TZ = 'Asia/Jakarta'` + `SET time_zone` per koneksi) — server
+VPS biasanya UTC; tanpa ini "hari ini", tanggal invoice default & dashboard
+meleset antara 00:00–07:00 WIB.
 
 UUID sebagai PK; uang = INT rupiah, nilai presisi = DECIMAL + `decimal.js`
 (driver `mysql2` mengembalikan DECIMAL & hasil `SUM()` sebagai **string** —
@@ -175,6 +183,17 @@ hardcode 1 (memang toko tunggal).
   produk terlaris & pelanggan teratas bulan ini, stok paling sedikit,
   kebutuhan indent vs stok. Definisi angka sama dgn Invoice/Rekap BV
   (invoice_date, `grand_total` tanpa ongkir). Belum ada stok minimum per produk.
+- **Cetak daftar harga PDF utk pelanggan** (4 Des 2026): tombol di halaman
+  Produk. `PriceListService` + GET `/api/admin/products/price-list` dan
+  `/price-list/options` (izin `products.edit` = sama dgn halaman Produk;
+  sengaja tidak memakai `/price-levels` & `/categories` yang butuh izin
+  lain; route HARUS di atas `/:id`). Isi hanya data utk pelanggan: kode,
+  nama, satuan, harga per level (tier terendah + tier lain "N+ satuan"),
+  BV per satuan (bv x konversi, opsional), paket promo aktif (opsional,
+  hanya kalau semua kategori). Produk nonaktif, jasa, dan satuan tanpa harga
+  di level terpilih tidak dicetak. Catatan PPN ikut pengaturan pajak. PDF
+  dibuat di browser: `pos-admin/src/utils/priceListPdf.js` (gaya kop sama
+  dgn `invoicePdf.js`).
 - Admin panel: grup menu **Penjualan** (default), menu Sinkronisasi & Pecahan
   Uang disembunyikan, kartu Kode Cabang & Level Harga Kasir dihapus dari
   Pengaturan Toko.

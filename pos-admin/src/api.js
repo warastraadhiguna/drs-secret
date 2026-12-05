@@ -55,6 +55,12 @@ export const api = {
   createPriceLevel: (payload) => request('/price-levels', { method: 'POST', body: payload }),
   updatePriceLevel: (id, payload) => request(`/price-levels/${id}`, { method: 'PUT', body: payload }),
 
+  getPriceListOptions: () => request('/admin/products/price-list/options'),
+  getPriceList: ({ priceLevelIds, categoryId, includeBundles }) => {
+    const params = new URLSearchParams({ priceLevelIds: priceLevelIds.join(','), includeBundles: includeBundles ? '1' : '0' });
+    if (categoryId) params.set('categoryId', categoryId);
+    return request(`/admin/products/price-list?${params.toString()}`);
+  },
   listProducts: ({ q, page, limit } = {}) => {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
