@@ -126,7 +126,7 @@ ok "$APP_DIR/server/.env (hanya bisa dibaca root)"
 # -----------------------------------------------------------------------------
 info "6/9 Install, build admin panel & isi database awal"
 cd "$APP_DIR/pos-admin"
-npm ci --no-audit --no-fund
+npm ci --include=dev --no-audit --no-fund  # vite = devDependency; aman walau NODE_ENV=production
 npm run build
 [ -f "$APP_DIR/pos-admin/dist/index.html" ] || die "Build admin panel gagal"
 cd "$APP_DIR/server"

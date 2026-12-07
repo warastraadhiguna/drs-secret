@@ -40,8 +40,12 @@ if [ "$OLD" = "$NEW" ]; then ok "sudah versi terbaru ($NEW)"; else ok "$OLD -> $
 
 echo "== 4/6 Build admin panel & dependensi server =="
 cd "$APP_DIR/pos-admin"
-npm ci --no-audit --no-fund
+# --include=dev WAJIB: .env (di-source di langkah 2) mengekspor
+# NODE_ENV=production, yang membuat npm melewati devDependencies -> vite
+# (alat build) tidak terpasang -> "vite: not found".
+npm ci --include=dev --no-audit --no-fund
 npm run build
+[ -f "$APP_DIR/pos-admin/dist/index.html" ] || die "Build admin panel gagal"
 cd "$APP_DIR/server"
 npm ci --omit=dev --no-audit --no-fund
 
