@@ -139,6 +139,14 @@ hardcode 1 (memang toko tunggal).
 - **Cetak/PDF invoice A4**: `InvoiceDocument.jsx` (cetak browser) &
   `utils/invoicePdf.js` (jsPDF) — isinya harus dijaga sama. Logo, rekening,
   penanda tangan, catatan kaki di Pengaturan Toko → Invoice.
+- **Gambar utk WhatsApp** (7 Des 2026): `components/ImageShareActions.jsx` +
+  `utils/shareImage.js` (html2canvas, PNG scale 2) — Bagikan (Web Share, di
+  HP) / Salin (clipboard, tempel di WA Web) / Unduh. Dokumen dirender di luar
+  layar (`.image-export-holder`), jadi gambar = komponen yang sama dgn cetak.
+  Dipakai utk invoice & **bukti pembayaran** (`components/ReceiptDocument.jsx`,
+  kwitansi per pembayaran: no. `<invoice>/<urutan>`, terbilang, sisa tagihan
+  s/d pembayaran itu, cap LUNAS) — tombol "Bukti bayar" per pembayaran, dan
+  otomatis terbuka setelah mencatat pembayaran.
 - **Paket promo** (25 Nov 2026, migrasi `src/db/add-bundles.js`): tabel
   `bundles` + `bundle_items`, `BundleService`, rute `/api/admin/bundles`,
   layar Paket Promo. Di invoice 1 paket dipecah jadi 1 baris `sale_items` per

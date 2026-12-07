@@ -4,6 +4,9 @@ import { api } from '../api.js';
 import Banner from '../components/Banner.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
 import InvoiceDocument from '../components/InvoiceDocument.jsx';
+import ReceiptDocument, { receiptFigures } from '../components/ReceiptDocument.jsx';
+import ImageShareActions from '../components/ImageShareActions.jsx';
+import { safeFilePart } from '../utils/shareImage.js';
 import { downloadInvoicePdf } from '../utils/invoicePdf.js';
 import {
   rupiah, qty, longDate, shortDate, dateTime, todayStr, isPickup, groupInvoiceLines, componentsText,
@@ -48,6 +51,9 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
   const [shipForm, setShipForm] = useState({ shippingMethod: '', trackingNumber: '', shippingAddress: '' });
   const [busy, setBusy] = useState(false);
   const [showPreview, setShowPreview] = useState(true);
+  // Bukti pembayaran yang sedang ditampilkan (id pembayaran) — diambil dari
+  // order.payments supaya selalu data terbaru.
+  const [receiptId, setReceiptId] = useState(null);
 
   function applyOrder(o) {
     setOrder(o);
@@ -71,6 +77,7 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
       applyOrder(d.order);
       setError(null);
       if (successMsg) setInfo(successMsg);
+      return d;
     } catch (err) {
       setError(err.message);
     } finally {
@@ -78,15 +85,28 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
     }
   }
 
-  function addPayment(e) {
+  async function addPayment(e) {
     e.preventDefault();
-    run(() => api.recordOrderPayment(orderId, {
+    const d = await run(() => api.recordOrderPayment(orderId, {
       paymentMethodId: payForm.paymentMethodId,
       amount: Number(payForm.amount),
       paymentDate: payForm.paymentDate,
       notes: payForm.notes || undefined,
-    }), 'Pembayaran dicatat');
+    }), 'Pembayaran dicatat — bukti pembayaran siap dikirim ke pelanggan');
     setPayForm((p) => ({ ...p, notes: '' }));
+    // Langsung tampilkan bukti pembayaran yang baru dicatat.
+    const active = d?.order?.payments?.filter((p) => p.status === 'active') || [];
+    if (active.length > 0) setReceiptId(active[active.length - 1].id);
+  }
+
+  function printReceipt() {
+    const cleanup = () => {
+      document.body.classList.remove('printing-receipt');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    document.body.classList.add('printing-receipt');
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(() => window.print(), 50);
   }
 
   function voidPayment(p) {
@@ -166,6 +186,7 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
   const voided = order.status === 'voided';
   const activePayments = order.payments.filter((p) => p.status === 'active');
   const pendingLines = groupInvoiceLines(order.items).filter((l) => l.isIndent);
+  const receiptPayment = receiptId ? order.payments.find((p) => p.id === receiptId && p.status === 'active') : null;
 
   function fulfill(itemIds) {
     const what = itemIds ? 'barang ini' : 'SEMUA barang indent';
@@ -187,6 +208,13 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
           </>
         )}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <ImageShareActions
+            render={() => <InvoiceDocument order={order} />}
+            filename={`Invoice-${order.invoiceNumber}-${safeFilePart(order.customerName)}.png`}
+            shareText={`Invoice #${order.invoiceNumber} — total ${rupiah(order.totalDue)}`}
+            onMessage={setInfo}
+            onError={setError}
+          />
           <button className="btn-secondary" onClick={copyWa}>Salin teks WA</button>
           <button className="btn-secondary" onClick={downloadPdf}>Unduh PDF</button>
           <button className="btn-primary" onClick={printInvoice}>Cetak</button>
@@ -273,7 +301,12 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
                   <td style={{ textAlign: 'right' }}>
                     {p.status === 'voided'
                       ? <span title={`${p.voidReason || ''} — ${p.voidedByName || ''}`} style={{ fontSize: 12 }}>dibatalkan</span>
-                      : <button className="btn-secondary" style={{ padding: '2px 8px', fontSize: 12 }} onClick={() => voidPayment(p)} disabled={busy}>Batalkan</button>}
+                      : (
+                        <span style={{ display: 'inline-flex', gap: 6 }}>
+                          <button className="btn-primary" style={{ padding: '2px 8px', fontSize: 12 }} onClick={() => setReceiptId(p.id)}>Bukti bayar</button>
+                          <button className="btn-secondary" style={{ padding: '2px 8px', fontSize: 12 }} onClick={() => voidPayment(p)} disabled={busy}>Batalkan</button>
+                        </span>
+                      )}
                   </td>
                 </tr>
               ))}
@@ -381,8 +414,35 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
         </div>
       )}
 
+      {receiptPayment && (
+        <div className="modal-overlay" onClick={() => setReceiptId(null)}>
+          <div className="card" style={{ maxWidth: '95vw', maxHeight: '92vh', overflow: 'auto', background: '#f3f4f6' }} onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="modal-close-btn" onClick={() => setReceiptId(null)} aria-label="Tutup">×</button>
+            <h3 style={{ marginTop: 0 }}>Bukti pembayaran {order.invoiceNumber}/{receiptFigures(order, receiptPayment).seq}</h3>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+              <ImageShareActions
+                render={() => <ReceiptDocument order={order} payment={receiptPayment} />}
+                filename={`Bukti-Bayar-${order.invoiceNumber}-${receiptFigures(order, receiptPayment).seq}-${safeFilePart(order.customerName)}.png`}
+                shareText={`Bukti pembayaran Invoice #${order.invoiceNumber} — ${rupiah(receiptPayment.amount)}`}
+                onMessage={setInfo}
+                onError={setError}
+              />
+              <button type="button" className="btn-secondary" onClick={printReceipt}>Cetak</button>
+            </div>
+            <Banner type="success" message={info} onClose={() => setInfo(null)} />
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <ReceiptDocument order={order} payment={receiptPayment} />
+            </div>
+          </div>
+        </div>
+      )}
+
       {createPortal(
         <div className="invoice-print-root"><InvoiceDocument order={order} /></div>,
+        document.body,
+      )}
+      {receiptPayment && createPortal(
+        <div className="receipt-print-root"><ReceiptDocument order={order} payment={receiptPayment} /></div>,
         document.body,
       )}
     </div>

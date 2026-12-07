@@ -514,3 +514,32 @@ tr.clickable:hover td { background: #f9fafb; }
 .dash-pill-out { background: #fee2e2; color: #991b1b; }
 .dash-pill-low { background: #fef3c7; color: #92400e; }
 .dash-pill-ok { background: #dcfce7; color: #166534; }
+
+/* ---------------------------------------------------------------------------
+   Ekspor gambar (ImageShareActions): dokumen dirender di luar layar supaya
+   html2canvas bisa memotretnya. Tidak ikut tercetak.
+   --------------------------------------------------------------------------- */
+.image-export-holder { position: fixed; left: -10000px; top: 0; pointer-events: none; z-index: -1; }
+.image-export-holder .invoice-sheet,
+.image-export-holder .receipt-sheet { box-shadow: none; min-height: 0; }
+@media print { .image-export-holder { display: none !important; } }
+
+/* Bukti pembayaran (kwitansi) — lebih kecil dari invoice A4. */
+.receipt-sheet {
+  position: relative; background: #fff; color: #111; width: 170mm; max-width: 100%;
+  box-sizing: border-box; padding: 12mm 13mm; font-size: 13px; line-height: 1.45;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12); overflow: hidden;
+}
+.receipt-body { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.receipt-body td { border: none; padding: 5px 0; vertical-align: top; }
+.receipt-body td:first-child { width: 150px; color: #6b7280; }
+.receipt-amount { font-size: 20px; font-weight: 800; }
+.receipt-stamp { font-size: 64px; top: 52%; }
+.receipt-print-root { display: none; }
+@media print {
+  body.printing-receipt .admin-layout,
+  body.printing-receipt .modal-overlay { display: none !important; }
+  body.printing-receipt .receipt-print-root { display: block !important; }
+  body.printing-receipt .receipt-sheet { box-shadow: none; }
+  body.printing-receipt { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
