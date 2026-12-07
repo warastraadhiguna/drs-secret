@@ -24,13 +24,14 @@ function sanitizeItems(items) {
       costPerUnit: Number(it.costPerUnit),
       discountType: it.discountType === 'percent' || it.discountType === 'rupiah' ? it.discountType : null,
       discountValue: it.discountValue ? Number(it.discountValue) : null,
+      bvPerUnit: it.bvPerUnit === undefined || it.bvPerUnit === null || it.bvPerUnit === '' ? null : Number(it.bvPerUnit),
     };
   });
 }
 
 async function listDrafts() {
   const [rows] = await pool.query(
-    `SELECT pd.id, pd.label, pd.supplier_id, s.name AS supplier_name, pd.purchase_date, pd.payment_type, pd.notes,
+    `SELECT pd.id, pd.label, pd.supplier_id, s.name AS supplier_name, pd.purchase_date, pd.payment_type, pd.notes, pd.bv_member_id,
             pd.ppn_json, pd.total_discount_json, pd.items_json, pd.created_at, u.full_name AS created_by_name
      FROM purchase_drafts pd
      LEFT JOIN suppliers s ON s.id = pd.supplier_id
@@ -45,6 +46,7 @@ async function listDrafts() {
     purchaseDate: r.purchase_date,
     paymentType: r.payment_type,
     notes: r.notes,
+    bvMemberId: r.bv_member_id,
     ppn: r.ppn_json, // mysql2 auto-parse JSON
     totalDiscount: r.total_discount_json,
     items: r.items_json,
@@ -54,15 +56,15 @@ async function listDrafts() {
   }));
 }
 
-async function createDraft({ userId, label, supplierId, purchaseDate, paymentType, notes, ppn, totalDiscount, items }) {
+async function createDraft({ userId, label, supplierId, purchaseDate, paymentType, notes, bvMemberId, ppn, totalDiscount, items }) {
   const cleanItems = sanitizeItems(items);
   const id = uuidv4();
   await pool.query(
-    `INSERT INTO purchase_drafts (id, branch_id, user_id, label, supplier_id, purchase_date, payment_type, notes, ppn_json, total_discount_json, items_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO purchase_drafts (id, branch_id, user_id, label, supplier_id, purchase_date, payment_type, notes, bv_member_id, ppn_json, total_discount_json, items_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id, BRANCH_ID, userId, (label || '').trim() || null,
-      supplierId || null, purchaseDate || null, paymentType || null, (notes || '').trim() || null,
+      supplierId || null, purchaseDate || null, paymentType || null, (notes || '').trim() || null, bvMemberId || null,
       ppn ? JSON.stringify(ppn) : null, totalDiscount ? JSON.stringify(totalDiscount) : null, JSON.stringify(cleanItems),
     ]
   );

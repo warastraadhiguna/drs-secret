@@ -140,7 +140,7 @@ async function getTransactionsReport(startDate, endDate) {
 // invoice dibuat (baris bonus BV-nya 0). Baris indent yang belum dikirim
 // tetap dihitung di tanggal invoice-nya — ditandai terpisah (pendingBv)
 // supaya bisa dicocokkan kalau pusat menghitung BV saat barang dikirim.
-async function getBvRecap(startDate, endDate) {
+async function getBvRecap(startDate, endDate, { includePurchases = false } = {}) {
   if (!startDate || !DATE_REGEX.test(startDate) || !endDate || !DATE_REGEX.test(endDate)) {
     throw new HttpError(400, 'bad_request', 'startDate & endDate wajib diisi, format YYYY-MM-DD');
   }
@@ -181,7 +181,9 @@ async function getBvRecap(startDate, endDate) {
   );
   const bv = (v) => new Decimal(v || 0).toFixed(2);
   const rp = (v) => new Decimal(v || 0).toFixed(0);
+  const purchases = includePurchases ? await getPurchaseBvRecap(startDate, endDate, bv) : null;
   return {
+    purchases,
     startDate,
     endDate,
     totalBv: bv(totals.bv),
@@ -197,6 +199,64 @@ async function getBvRecap(startDate, endDate) {
       productId: r.product_id, productName: r.product_name, sku: r.sku, baseUnitName: r.base_unit_name,
       qtyBase: new Decimal(r.qty_base || 0).toFixed(4), bv: bv(r.bv), goodsValue: rp(r.goods_value),
     })),
+  };
+}
+
+// BV PEMBELIAN per nama member owner (purchases.bv_member_id) — belanja ke
+// BWL pusat atas nama siapa, utk memantau target poin. Per bulan tanggal
+// nota pembelian; pembelian void tidak dihitung. Retur pembelian tidak
+// terhubung ke nota asal, jadi TIDAK mengurangi BV di sini.
+// Semua member aktif selalu tampil (walau 0) supaya target terlihat.
+async function getPurchaseBvRecap(startDate, endDate, bv) {
+  const [members] = await pool.query(
+    `SELECT bm.id, bm.name, bm.member_code, bm.monthly_target, bm.is_active,
+            COALESCE(SUM(p.bv_total), 0) AS bv, COUNT(p.id) AS purchase_count
+     FROM bv_members bm
+     LEFT JOIN purchases p ON p.bv_member_id = bm.id AND p.status = 'completed'
+       AND p.purchase_date BETWEEN ? AND ?
+     GROUP BY bm.id, bm.name, bm.member_code, bm.monthly_target, bm.is_active
+     HAVING bm.is_active = 1 OR COUNT(p.id) > 0
+     ORDER BY bm.name`,
+    [startDate, endDate]
+  );
+  const [months] = await pool.query(
+    `SELECT DATE_FORMAT(p.purchase_date, '%Y-%m') AS month, p.bv_member_id, SUM(p.bv_total) AS bv, COUNT(*) AS purchase_count
+     FROM purchases p
+     WHERE p.status = 'completed' AND p.bv_member_id IS NOT NULL AND p.purchase_date BETWEEN ? AND ?
+     GROUP BY month, p.bv_member_id ORDER BY month`,
+    [startDate, endDate]
+  );
+  const [products] = await pool.query(
+    `SELECT p.bv_member_id, pr.id AS product_id, pr.name AS product_name, pr.sku, u.name AS base_unit_name,
+            SUM(pi.quantity_base) AS qty_base, SUM(pi.bv_points) AS bv
+     FROM purchase_items pi
+     JOIN purchases p ON p.id = pi.purchase_id
+     JOIN products pr ON pr.id = pi.product_id JOIN units u ON u.id = pr.base_unit_id
+     WHERE p.status = 'completed' AND p.bv_member_id IS NOT NULL AND p.purchase_date BETWEEN ? AND ?
+     GROUP BY p.bv_member_id, pr.id, pr.name, pr.sku, u.name
+     ORDER BY bv DESC, pr.name`,
+    [startDate, endDate]
+  );
+  // Pembelian ber-BV yang lupa diberi nama -> peringatan di layar.
+  const [[unassigned]] = await pool.query(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(bv_total), 0) AS bv FROM purchases
+     WHERE status = 'completed' AND bv_member_id IS NULL AND bv_total > 0 AND purchase_date BETWEEN ? AND ?`,
+    [startDate, endDate]
+  );
+  return {
+    totalBv: bv(members.reduce((s, m) => s.plus(m.bv), new Decimal(0))),
+    members: members.map((m) => ({
+      memberId: m.id, name: m.name, memberCode: m.member_code, isActive: !!m.is_active,
+      monthlyTarget: m.monthly_target === null ? null : bv(m.monthly_target),
+      bv: bv(m.bv), purchaseCount: Number(m.purchase_count),
+    })),
+    months: months.map((r) => ({ month: r.month, memberId: r.bv_member_id, bv: bv(r.bv), purchaseCount: Number(r.purchase_count) })),
+    products: products.map((r) => ({
+      memberId: r.bv_member_id, productId: r.product_id, productName: r.product_name, sku: r.sku,
+      baseUnitName: r.base_unit_name, qtyBase: new Decimal(r.qty_base || 0).toFixed(4), bv: bv(r.bv),
+    })),
+    unassignedCount: Number(unassigned.n),
+    unassignedBv: bv(unassigned.bv),
   };
 }
 

@@ -31,6 +31,13 @@ function toDateInputValue(d) {
 
 let cartKeyCounter = 0;
 
+// Nama member terakhir yg dipakai -> jadi pilihan awal pembelian berikutnya
+// (belanja ke pusat biasanya beruntun atas nama yg sama).
+const LAST_MEMBER_KEY = 'purchaseBvMemberId';
+function fmtBv(n) {
+  return Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+}
+
 export default function PurchasesScreen() {
   const [suppliers, setSuppliers] = useState([]);
   const [accounts, setAccounts] = useState([]);
@@ -41,6 +48,9 @@ export default function PurchasesScreen() {
   const [paymentType, setPaymentType] = useState('cash');
   const [dueDate, setDueDate] = useState('');
   const [notes, setNotes] = useState('');
+  // BV pembelian: atas nama member owner ('' = tidak dihitung BV).
+  const [members, setMembers] = useState([]);
+  const [bvMemberId, setBvMemberId] = useState('');
   const [cart, setCart] = useState([]);
   const [taxMode, setTaxMode] = useState('pkp');
   const [ppnChecked, setPpnChecked] = useState(false);
@@ -57,6 +67,7 @@ export default function PurchasesScreen() {
   // nyangkut nampilin produk yg baru saja ditambah).
   const [pickResetKey, setPickResetKey] = useState(0);
   const [pickUnits, setPickUnits] = useState([]);
+  const [pickBvPerBase, setPickBvPerBase] = useState(0);
   const [pickUnitId, setPickUnitId] = useState('');
   const [pickQuantity, setPickQuantity] = useState('');
   const [pickCostPerUnit, setPickCostPerUnit] = useState('');
@@ -80,6 +91,11 @@ export default function PurchasesScreen() {
     api.listAllSuppliers().then((d) => setSuppliers(d.suppliers.filter((s) => s.is_active))).catch((err) => setError(err.message));
     api.listAccountingAccounts().then((d) => setAccounts(d.accounts)).catch((err) => setError(err.message));
     api.getStoreSettings().then((d) => setTaxMode(d.settings.tax_mode)).catch((err) => setError(err.message));
+    api.listBvMembers().then((d) => {
+      setMembers(d.members);
+      const last = localStorage.getItem(LAST_MEMBER_KEY);
+      if (last && d.members.some((m) => m.id === last)) setBvMemberId(last);
+    }).catch((err) => setError(err.message));
   }
   useEffect(reload, []);
 
@@ -93,10 +109,12 @@ export default function PurchasesScreen() {
     setPickProductName(product?.name || '');
     setPickUnitId('');
     setPickUnits([]);
+    setPickBvPerBase(0);
     if (!product) return;
     try {
       const detail = await api.getProduct(product.id);
       setPickUnits(detail.units);
+      setPickBvPerBase(Number(detail.product?.bv_points || 0));
       const baseUnit = detail.units.find((u) => u.is_base_unit) || detail.units[0];
       if (baseUnit) setPickUnitId(baseUnit.unit_id);
     } catch (err) {
@@ -119,6 +137,9 @@ export default function PurchasesScreen() {
         costPerUnit: pickCostPerUnit,
         discountType: pickDiscountType,
         discountValue: pickDiscountValue,
+        // BV per satuan yg dibeli = BV produk (per satuan dasar) x konversi.
+        // Bisa diubah di tabel kalau nota pusat beda (promo).
+        bvPerUnit: String(Math.round(pickBvPerBase * Number(unit?.conversion_factor || 1) * 100) / 100),
       },
     ]);
     setPickProductId('');
@@ -130,6 +151,10 @@ export default function PurchasesScreen() {
     setPickCostPerUnit('');
     setPickDiscountType(null);
     setPickDiscountValue('');
+  }
+
+  function updateCartItem(key, patch) {
+    setCart((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   }
 
   function removeCartItem(key) {
@@ -158,6 +183,10 @@ export default function PurchasesScreen() {
   const subtotalAfterItemDiscount = cartSubtotal - cartItemDiscountTotal;
   const totalDiscountAmount = discountAmount(totalDiscountType, totalDiscountValue, subtotalAfterItemDiscount);
   const cartTotal = subtotalAfterItemDiscount - totalDiscountAmount;
+  // '' = belum diketahui (draft lama) -> server pakai BV produk.
+  const cartBv = cart.reduce((sum, r) => sum + (r.bvPerUnit === '' || r.bvPerUnit == null ? 0 : Number(r.bvPerUnit) * Number(r.quantity || 0)), 0);
+  const memberName = members.find((m) => m.id === bvMemberId)?.name;
+  const bvPayload = (r) => (r.bvPerUnit === '' || r.bvPerUnit == null ? undefined : Number(r.bvPerUnit));
   const canSave = !submitting && !savingDraft && !!supplierId && cart.length > 0 && !(ppnChecked && (ppnRate === '' || Number(ppnRate) < 0));
 
   function openConfirm() {
@@ -180,6 +209,7 @@ export default function PurchasesScreen() {
         paymentType,
         dueDate: paymentType === 'credit' && dueDate ? dueDate : undefined,
         notes: notes.trim() || undefined,
+        bvMemberId: bvMemberId || undefined,
         items: cart.map((r) => ({
           productId: r.productId,
           unitId: r.unitId,
@@ -187,6 +217,7 @@ export default function PurchasesScreen() {
           costPerUnit: Number(r.costPerUnit),
           discountType: r.discountType || undefined,
           discountValue: r.discountValue ? Number(r.discountValue) : undefined,
+          bvPerUnit: bvPayload(r),
         })),
         ppnMode: ppnChecked ? ppnMode : undefined,
         ppnRate: ppnChecked ? Number(ppnRate) : undefined,
@@ -194,6 +225,7 @@ export default function PurchasesScreen() {
         totalDiscountValue: totalDiscountValue ? Number(totalDiscountValue) : undefined,
       });
       setResult(purchase);
+      if (bvMemberId) localStorage.setItem(LAST_MEMBER_KEY, bvMemberId);
       resetForm();
     } catch (err) {
       setError(err.message);
@@ -212,6 +244,7 @@ export default function PurchasesScreen() {
         purchaseDate,
         paymentType,
         notes: notes.trim() || null,
+        bvMemberId: bvMemberId || null,
         ppn: ppnChecked ? { mode: ppnMode, rate: Number(ppnRate) } : null,
         totalDiscount: totalDiscountType ? { type: totalDiscountType, value: Number(totalDiscountValue) } : null,
         items: cart.map((r) => ({
@@ -223,6 +256,7 @@ export default function PurchasesScreen() {
           costPerUnit: Number(r.costPerUnit),
           discountType: r.discountType || null,
           discountValue: r.discountValue ? Number(r.discountValue) : null,
+          bvPerUnit: bvPayload(r) ?? null,
         })),
       });
       resetForm();
@@ -260,6 +294,7 @@ export default function PurchasesScreen() {
     setPurchaseDate(toDateInputValue(draft.purchaseDate));
     setPaymentType(draft.paymentType || 'cash');
     setNotes(draft.notes || '');
+    if (draft.bvMemberId && members.some((m) => m.id === draft.bvMemberId)) setBvMemberId(draft.bvMemberId);
     if (draft.ppn) {
       setPpnChecked(true);
       setPpnMode(draft.ppn.mode || 'exclude');
@@ -284,6 +319,7 @@ export default function PurchasesScreen() {
       costPerUnit: String(it.costPerUnit),
       discountType: it.discountType || null,
       discountValue: it.discountValue != null ? String(it.discountValue) : '',
+      bvPerUnit: it.bvPerUnit != null ? String(it.bvPerUnit) : '',
     })));
     setDraftListOpen(false);
   }
@@ -336,6 +372,16 @@ export default function PurchasesScreen() {
               <input className="input" style={{ width: '100%' }} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
             </div>
           )}
+          <div>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 4 }}>Atas nama (BV)</label>
+            <select className="input" style={{ width: '100%' }} value={bvMemberId} onChange={(e) => setBvMemberId(e.target.value)}>
+              <option value="">— Tidak dihitung BV —</option>
+              {members.map((m) => <option key={m.id} value={m.id}>{m.name}{m.memberCode ? ` (${m.memberCode})` : ''}</option>)}
+            </select>
+            {members.length === 0 && (
+              <div style={{ fontSize: 11, color: '#999', marginTop: 2 }}>Isi nama member di Pengaturan Toko → Nama Member BWL.</div>
+            )}
+          </div>
           <div style={{ gridColumn: '1 / -1' }}>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 4 }}>Catatan (opsional)</label>
             <input className="input" style={{ width: '100%' }} placeholder="Catatan pada nota pembelian..." value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -383,7 +429,7 @@ export default function PurchasesScreen() {
         </div>
 
         <table style={{ marginTop: 12 }}>
-          <thead><tr><th>Produk</th><th>Satuan</th><th>Qty</th><th>Harga/Satuan</th><th>Diskon</th><th>Subtotal</th><th></th></tr></thead>
+          <thead><tr><th>Produk</th><th>Satuan</th><th>Qty</th><th>Harga/Satuan</th><th>Diskon</th><th>Subtotal</th><th title="BV per satuan yang dibeli — otomatis dari produk, ubah kalau nota pusat beda">BV/satuan</th><th>BV</th><th></th></tr></thead>
           <tbody>
             {cart.map((r) => {
               const gross = Number(r.quantity) * Number(r.costPerUnit);
@@ -396,11 +442,19 @@ export default function PurchasesScreen() {
                   <td>{rp(r.costPerUnit)}</td>
                   <td>{disc > 0 ? `- ${rp(disc)}` : '-'}</td>
                   <td>{rp(gross - disc)}</td>
+                  <td>
+                    <input
+                      className="input" type="number" min="0" step="any" style={{ width: 80 }}
+                      placeholder="otomatis" value={r.bvPerUnit ?? ''}
+                      onChange={(e) => updateCartItem(r.key, { bvPerUnit: e.target.value })}
+                    />
+                  </td>
+                  <td>{r.bvPerUnit === '' || r.bvPerUnit == null ? '-' : fmtBv(Number(r.bvPerUnit) * Number(r.quantity))}</td>
                   <td><button className="btn-danger" onClick={() => removeCartItem(r.key)}>Hapus</button></td>
                 </tr>
               );
             })}
-            {cart.length === 0 && <tr><td colSpan={7} style={{ textAlign: 'center', color: '#999', padding: 16 }}>Belum ada item</td></tr>}
+            {cart.length === 0 && <tr><td colSpan={9} style={{ textAlign: 'center', color: '#999', padding: 16 }}>Belum ada item</td></tr>}
           </tbody>
         </table>
 
@@ -416,6 +470,9 @@ export default function PurchasesScreen() {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 18, borderTop: '1px solid #ddd', paddingTop: 8 }}>
                 <span>Total</span><span>{rp(cartTotal)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginTop: 6, color: bvMemberId ? '#2563eb' : '#999' }}>
+                <span>BV {bvMemberId ? `atas nama ${memberName}` : '(tidak dihitung)'}</span><span>{fmtBv(cartBv)}</span>
               </div>
             </div>
           </div>
@@ -434,6 +491,9 @@ export default function PurchasesScreen() {
               )}
               {result.ppnMode && Number(result.ppnAmount) > 0 && (
                 <> — DPP {rp(result.dpp)} + PPN Masukan {rp(result.ppnAmount)} ({Number(result.ppnRate)}%, {result.ppnMode === 'exclude' ? 'exclude' : 'included'})</>
+              )}
+              {result.bvMemberId && Number(result.bvTotal) > 0 && (
+                <> — BV {fmtBv(result.bvTotal)} atas nama {members.find((m) => m.id === result.bvMemberId)?.name}</>
               )}
               {result.ppnMode && Number(result.ppnAmount) === 0 && (
                 <> — PPN {Number(result.ppnRate)}% ({result.ppnMode === 'exclude' ? 'exclude' : 'included'}) melebur ke nilai persediaan (non-PKP), tidak dipisah</>
@@ -470,6 +530,13 @@ export default function PurchasesScreen() {
               Supplier: <strong>{suppliers.find((s) => s.id === supplierId)?.name || '-'}</strong>
             </div>
             <div style={{ fontSize: 14, marginBottom: 6 }}>{cart.length} item</div>
+            {bvMemberId ? (
+              <div style={{ fontSize: 14, marginBottom: 6 }}>BV <strong>{fmtBv(cartBv)}</strong> atas nama <strong>{memberName}</strong></div>
+            ) : members.length > 0 && cartBv > 0 && (
+              <div style={{ fontSize: 13, marginBottom: 6, color: '#b45309' }}>
+                ⚠ Belum dipilih "Atas nama (BV)" — BV {fmtBv(cartBv)} tidak masuk ke nama siapa pun.
+              </div>
+            )}
             {(cartItemDiscountTotal > 0 || totalDiscountAmount > 0) && (
               <div style={{ fontSize: 13, color: '#666', marginBottom: 6 }}>
                 Subtotal {rp(cartSubtotal)} — Diskon {rp(cartItemDiscountTotal + totalDiscountAmount)}

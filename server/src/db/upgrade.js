@@ -21,6 +21,7 @@ const STEPS = [
   'add-min-stock.js',
   'add-return-credit.js',
   'add-invoice-layout.js',
+  'add-purchase-bv.js',
 ];
 
 for (const step of STEPS) {

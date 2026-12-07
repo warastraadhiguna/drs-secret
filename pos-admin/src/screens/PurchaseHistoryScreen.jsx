@@ -162,7 +162,7 @@ export default function PurchaseHistoryScreen() {
           <button className="btn-primary" type="submit">Cari</button>
         </form>
         <table>
-          <thead><tr><th>No. Pembelian</th><th>Tanggal</th><th>Supplier</th><th>DPP</th><th>PPN Masukan</th><th>Total</th><th>Bayar</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>No. Pembelian</th><th>Tanggal</th><th>Supplier</th><th>DPP</th><th>PPN Masukan</th><th>Total</th><th>Bayar</th><th>BV (atas nama)</th><th>Status</th><th></th></tr></thead>
           <tbody>
             {purchases.map((p) => (
               <Fragment key={p.id}>
@@ -178,6 +178,7 @@ export default function PurchaseHistoryScreen() {
                   </td>
                   <td>{rp(p.grand_total)}</td>
                   <td>{p.payment_type === 'cash' ? 'Tunai' : 'Kredit'}</td>
+                  <td>{p.bv_member_name ? `${Number(p.bv_total).toLocaleString('id-ID', { maximumFractionDigits: 2 })} (${p.bv_member_name})` : <span style={{ color: '#999' }}>-</span>}</td>
                   <td><span className={`badge ${p.status === 'completed' ? 'active' : 'inactive'}`}>{p.status === 'completed' ? 'Selesai' : 'Void'}</span></td>
                   <td style={{ display: 'flex', gap: 6 }}>
                     <button className="btn-secondary" onClick={() => openDetail(p.id)}>Detail</button>
@@ -188,7 +189,7 @@ export default function PurchaseHistoryScreen() {
                 </tr>
                 {voidingId === p.id && (
                   <tr>
-                    <td colSpan={9}>
+                    <td colSpan={10}>
                       <div className="inline-form" style={{ margin: 0 }}>
                         <input
                           className="input" placeholder="Alasan void (wajib)" style={{ flex: 1, minWidth: 240 }}
@@ -203,7 +204,7 @@ export default function PurchaseHistoryScreen() {
               </Fragment>
             ))}
             {purchases.length === 0 && (
-              <tr><td colSpan={9} style={{ textAlign: 'center', color: '#999', padding: 20 }}>
+              <tr><td colSpan={10} style={{ textAlign: 'center', color: '#999', padding: 20 }}>
                 {query || dateFrom || dateTo ? 'Tidak ada pembelian yang cocok dengan filter ini' : 'Belum ada pembelian'}
               </td></tr>
             )}
@@ -237,6 +238,10 @@ export default function PurchaseHistoryScreen() {
                   <div><span style={{ color: '#666' }}>Supplier</span><br /><strong>{detail.supplier_name}</strong></div>
                   <div><span style={{ color: '#666' }}>Jenis Bayar</span><br /><strong>{detail.payment?.payment_type === 'cash' ? 'Tunai' : 'Kredit'}</strong></div>
                   <div>
+                    <span style={{ color: '#666' }}>BV atas nama</span><br />
+                    <strong>{detail.bv_member_name ? `${detail.bv_member_name} — ${Number(detail.bv_total).toLocaleString('id-ID', { maximumFractionDigits: 2 })} BV` : 'Tidak dihitung'}</strong>
+                  </div>
+                  <div>
                     <span style={{ color: '#666' }}>Status</span><br />
                     <span className={`badge ${detail.status === 'completed' ? 'active' : 'inactive'}`}>{detail.status === 'completed' ? 'Selesai' : 'Void'}</span>
                   </div>
@@ -253,7 +258,7 @@ export default function PurchaseHistoryScreen() {
                 )}
 
                 <table style={{ marginBottom: 12 }}>
-                  <thead><tr><th>Produk</th><th>Satuan</th><th>Qty</th><th>Harga/Satuan</th><th>Diskon</th><th>Subtotal</th></tr></thead>
+                  <thead><tr><th>Produk</th><th>Satuan</th><th>Qty</th><th>Harga/Satuan</th><th>Diskon</th><th>Subtotal</th><th>BV</th></tr></thead>
                   <tbody>
                     {detail.items.map((it) => (
                       <tr key={it.id}>
@@ -263,6 +268,7 @@ export default function PurchaseHistoryScreen() {
                         <td>{rp(it.cost_per_unit)}</td>
                         <td>{Number(it.discount_amount) > 0 ? `- ${rp(it.discount_amount)}` : '-'}</td>
                         <td>{rp(it.subtotal)}</td>
+                        <td>{Number(it.bv_points || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })}</td>
                       </tr>
                     ))}
                   </tbody>

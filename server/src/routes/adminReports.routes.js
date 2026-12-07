@@ -35,7 +35,11 @@ router.get(
 router.get(
   '/bv',
   asyncHandler(async (req, res) => {
-    const report = await ReportService.getBvRecap(req.query.startDate, req.query.endDate);
+    // BV pembelian (atas nama member owner) cuma ikut kalau role ini juga
+    // boleh melihat pembelian — sama pola dgn utang supplier di dashboard.
+    const { isSuperadmin, permissions } = await AuthService.getRolePermissions(req.user.role);
+    const includePurchases = isSuperadmin || permissions.some((p) => p.module === 'purchases' && p.action === 'view');
+    const report = await ReportService.getBvRecap(req.query.startDate, req.query.endDate, { includePurchases });
     res.json({ report });
   })
 );
@@ -50,7 +54,9 @@ router.get(
     const { isSuperadmin, permissions } = await AuthService.getRolePermissions(req.user.role);
     const includePayables =
       isSuperadmin || permissions.some((p) => p.module === 'supplier_payments' && p.action === 'view');
-    const dashboard = await DashboardService.getDashboard({ includePayables });
+    const includePurchaseBv =
+      isSuperadmin || permissions.some((p) => p.module === 'purchases' && p.action === 'view');
+    const dashboard = await DashboardService.getDashboard({ includePayables, includePurchaseBv });
     res.json({ dashboard });
   })
 );

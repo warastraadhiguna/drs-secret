@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import Banner from '../components/Banner.jsx';
+import BvMembersCard from '../components/BvMembersCard.jsx';
 
 const labelStyle = { fontSize: 13, fontWeight: 600 };
 const fieldStyle = { width: '100%', margin: '6px 0 14px', boxSizing: 'border-box' };
@@ -244,6 +245,8 @@ export default function StoreSettingsScreen() {
             </form>
           )}
         </div>
+
+        <BvMembersCard onError={(m) => { setInfo(null); setError(m); }} onInfo={(m) => { setError(null); setInfo(m); }} />
       </div>
     </div>
   );

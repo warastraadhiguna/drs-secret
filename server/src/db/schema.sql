@@ -624,6 +624,20 @@ CREATE TABLE suppliers (
 -- Header pembelian. status/void_* disiapkan sesuai Bagian 5 poin 7 (tidak
 -- ada hard delete), TAPI aksi void pembelian belum diminta/dibangun di fase
 -- ini — kolomnya siap, logic-nya menyusul kalau dibutuhkan.
+-- Nama member BWL milik owner (sementara 3 nama). Belanja ke pusat atas
+-- nama salah satunya -> BV masuk ke nama itu (target poin). Lihat
+-- purchases.bv_member_id & ReportService.getBvRecap.
+DROP TABLE IF EXISTS bv_members;
+CREATE TABLE bv_members (
+  id              CHAR(36)      NOT NULL PRIMARY KEY,
+  name            VARCHAR(100)  NOT NULL UNIQUE,
+  member_code     VARCHAR(50)   NULL,
+  monthly_target  DECIMAL(12,2) NULL,          -- target BV per bulan (opsional)
+  is_active       TINYINT(1)    NOT NULL DEFAULT 1,
+  created_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
 DROP TABLE IF EXISTS purchases;
 CREATE TABLE purchases (
   id                CHAR(36)     NOT NULL PRIMARY KEY,
@@ -660,6 +674,10 @@ CREATE TABLE purchases (
   amount_paid       INT          NOT NULL DEFAULT 0,
   payment_status    VARCHAR(10)  NOT NULL DEFAULT 'paid',  -- 'unpaid' | 'partial' | 'paid'
   notes             TEXT         NULL,               -- catatan bebas di nota (opsional)
+  -- BV pembelian: belanja ke BWL pusat atas nama salah satu member owner
+  -- (bv_members). NULL = tidak dihitung BV (mis. beli perlengkapan).
+  bv_member_id      CHAR(36)     NULL,
+  bv_total          DECIMAL(12,2) NOT NULL DEFAULT 0,
   status            ENUM('completed','voided') NOT NULL DEFAULT 'completed',
   void_reason       TEXT         NULL,
   voided_at         DATETIME     NULL,
@@ -674,8 +692,11 @@ CREATE TABLE purchases (
   CONSTRAINT fk_purchases_supplier FOREIGN KEY (supplier_id) REFERENCES suppliers(id),
   CONSTRAINT fk_purchases_warehouse FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
   CONSTRAINT fk_purchases_user FOREIGN KEY (user_id) REFERENCES users(id),
-  CONSTRAINT fk_purchases_voided_by FOREIGN KEY (voided_by) REFERENCES users(id)
+  CONSTRAINT fk_purchases_voided_by FOREIGN KEY (voided_by) REFERENCES users(id),
+  CONSTRAINT fk_purchases_bv_member FOREIGN KEY (bv_member_id) REFERENCES bv_members(id)
 ) ENGINE=InnoDB;
+
+CREATE INDEX idx_purchases_bv_member ON purchases(bv_member_id);
 
 CREATE INDEX idx_purchases_supplier ON purchases(supplier_id);
 CREATE INDEX idx_purchases_warehouse ON purchases(warehouse_id);
@@ -705,6 +726,7 @@ CREATE TABLE purchase_items (
   cost_per_base_unit  DECIMAL(18,4) NOT NULL,           -- basis DPP kalau ada PPN Masukan — lihat catatan di atas
   discount_amount     INT           NOT NULL DEFAULT 0, -- diskon ITEM ini saja (rupiah, sudah dihitung dari %/rupiah yg diketik)
   subtotal            INT           NOT NULL,          -- (cost_per_unit * quantity) - discount_amount
+  bv_points           DECIMAL(12,2) NOT NULL DEFAULT 0, -- BV baris (total), snapshot saat beli
   created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_purchase_items_purchase FOREIGN KEY (purchase_id) REFERENCES purchases(id),
   CONSTRAINT fk_purchase_items_product FOREIGN KEY (product_id) REFERENCES products(id),
@@ -943,6 +965,7 @@ CREATE TABLE purchase_drafts (
   purchase_date DATE         NULL,
   payment_type  VARCHAR(10)  NULL,
   notes         TEXT         NULL,
+  bv_member_id  CHAR(36)     NULL,
   ppn_json      JSON         NULL,          -- { mode, rate } kalau "Ada PPN" dicentang, NULL kalau tidak
   total_discount_json JSON   NULL,          -- { type, value } kalau diskon total diisi, NULL kalau tidak
   items_json    JSON         NOT NULL,      -- tiap item ikut { discountType?, discountValue? } kalau ada diskon item

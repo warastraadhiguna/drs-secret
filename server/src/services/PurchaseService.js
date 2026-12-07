@@ -156,6 +156,7 @@ async function listPurchases({ search, dateFrom, dateTo, page = 1, limit = 20 } 
 
   const [rows] = await pool.query(
     `SELECT p.id, p.purchase_number, p.purchase_date, p.subtotal, p.discount_total, p.dpp, p.ppn_mode, p.ppn_amount, p.grand_total, p.notes, p.status,
+            p.bv_total, bm.name AS bv_member_name,
             s.name AS supplier_name, w.name AS warehouse_name, u.full_name AS user_name,
             pp.payment_type
      FROM purchases p
@@ -163,6 +164,7 @@ async function listPurchases({ search, dateFrom, dateTo, page = 1, limit = 20 } 
      JOIN warehouses w ON w.id = p.warehouse_id
      JOIN users u ON u.id = p.user_id
      LEFT JOIN purchase_payments pp ON pp.purchase_id = p.id
+     LEFT JOIN bv_members bm ON bm.id = p.bv_member_id
      ${whereClause}
      ORDER BY p.created_at DESC
      LIMIT ? OFFSET ?`,
@@ -232,8 +234,9 @@ async function listPurchaseItemsByProduct({ search, dateFrom, dateTo, page = 1, 
 
 async function getPurchaseDetail(purchaseId) {
   const [[purchase]] = await pool.query(
-    `SELECT p.*, s.name AS supplier_name, w.name AS warehouse_name
+    `SELECT p.*, s.name AS supplier_name, w.name AS warehouse_name, bm.name AS bv_member_name
      FROM purchases p JOIN suppliers s ON s.id = p.supplier_id JOIN warehouses w ON w.id = p.warehouse_id
+     LEFT JOIN bv_members bm ON bm.id = p.bv_member_id
      WHERE p.id = ?`,
     [purchaseId]
   );
@@ -269,7 +272,7 @@ async function getPurchaseDetail(purchaseId) {
 // sama sekali (mis. supplier bukan PKP), berlaku sama di kedua mode.
 async function createPurchase({
   supplierId, purchaseDate, items, paymentType, ppnMode, ppnRate, notes,
-  totalDiscountType, totalDiscountValue, dueDate, userId,
+  totalDiscountType, totalDiscountValue, dueDate, userId, bvMemberId,
 }) {
   if (!supplierId) throw new HttpError(400, 'bad_request', 'supplierId wajib diisi');
   if (!purchaseDate) throw new HttpError(400, 'bad_request', 'purchaseDate wajib diisi');
@@ -311,6 +314,14 @@ async function createPurchase({
       throw new HttpError(400, 'invalid_supplier', 'Supplier tidak valid atau sudah nonaktif');
     }
 
+    // BV pembelian: atas nama member owner (opsional — NULL = tidak dihitung).
+    if (bvMemberId) {
+      const [[member]] = await conn.query(`SELECT is_active FROM bv_members WHERE id = ?`, [bvMemberId]);
+      if (!member || !member.is_active) {
+        throw new HttpError(400, 'invalid_bv_member', 'Nama member BV tidak valid atau sudah nonaktif');
+      }
+    }
+
     // PASS 1 — resolve satuan + hitung diskon ITEM, TANPA sentuh stok dulu
     // (perlu subtotal SEMUA item dulu sebelum tahu rasio diskon total).
     const resolved = [];
@@ -324,7 +335,7 @@ async function createPurchase({
       if (costPerUnit.lte(0)) throw new HttpError(400, 'bad_request', 'Harga beli harus > 0');
 
       const [[productUnit]] = await conn.query(
-        `SELECT pu.conversion_factor, p.name AS product_name
+        `SELECT pu.conversion_factor, p.name AS product_name, p.bv_points
          FROM product_units pu JOIN products p ON p.id = pu.product_id
          WHERE pu.product_id = ? AND pu.unit_id = ? LIMIT 1`,
         [item.productId, item.unitId]
@@ -342,10 +353,22 @@ async function createPurchase({
         throw new HttpError(400, 'invalid_discount', 'Diskon item melebihi subtotal item');
       }
 
+      // BV baris: default BV produk (per satuan dasar) x qty dasar; boleh
+      // ditimpa bvPerUnit (BV per satuan yg dibeli, mis. promo pusat beda).
+      let bvPoints;
+      if (item.bvPerUnit !== undefined && item.bvPerUnit !== null && item.bvPerUnit !== '') {
+        const bvPerUnit = new Decimal(item.bvPerUnit);
+        if (bvPerUnit.isNaN() || bvPerUnit.lt(0)) throw new HttpError(400, 'bad_request', 'BV per satuan harus >= 0');
+        bvPoints = bvPerUnit.mul(quantity);
+      } else {
+        bvPoints = new Decimal(productUnit.bv_points || 0).mul(quantityBase);
+      }
+
       resolved.push({
         item, productName: productUnit.product_name, quantity, costPerUnit,
         conversionFactor, quantityBase, grossSubtotal,
         discountAmount: itemDiscount.amount, netItemSubtotal,
+        bvPoints: bvPoints.toDecimalPlaces(2, Decimal.ROUND_HALF_UP),
       });
       subtotalSum = subtotalSum.plus(grossSubtotal);
       itemDiscountSum = itemDiscountSum.plus(itemDiscount.amount);
@@ -369,7 +392,7 @@ async function createPurchase({
     // berjalan dibaca live tiap iterasi).
     const itemRows = [];
     for (const r of resolved) {
-      const { item, productName, quantity, costPerUnit, conversionFactor, quantityBase, grossSubtotal, discountAmount, netItemSubtotal } = r;
+      const { item, productName, quantity, costPerUnit, conversionFactor, quantityBase, grossSubtotal, discountAmount, netItemSubtotal, bvPoints } = r;
 
       // Harga efektif per unit SETELAH diskon item + diskon total (rasio),
       // baru dikonversi ke base unit & dikali costMultiplier PPN — basis DPP
@@ -430,6 +453,7 @@ async function createPurchase({
         costPerBaseUnit: costPerBaseUnit.toFixed(4),
         discountAmount: discountAmount.toFixed(0),
         subtotal: netItemSubtotal.toFixed(0),
+        bvPoints: bvPoints.toFixed(2),
         qtyBaseBefore: qtyBaseBefore.toFixed(4),
         avgCostBefore: avgCostBefore.toFixed(4),
         qtyBaseAfter: qtyBaseAfter.toFixed(4),
@@ -440,13 +464,14 @@ async function createPurchase({
     const discountTotalCombined = itemDiscountSum.plus(totalDiscount.amount);
     const ppn = applyPurchasePpn(netAmount, normalizedPpnMode, normalizedPpnRate, taxMode);
     const purchaseNumber = generatePurchaseNumber();
+    const bvTotal = resolved.reduce((sum, r) => sum.plus(r.bvPoints), new Decimal(0));
 
     await conn.query(
       `INSERT INTO purchases
         (id, branch_id, purchase_number, supplier_id, warehouse_id, user_id, purchase_date,
          subtotal, discount_total, dpp, ppn_rate, ppn_mode, ppn_amount, grand_total, notes,
-         due_date, amount_paid, payment_status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         due_date, amount_paid, payment_status, bv_member_id, bv_total)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         purchaseId, BRANCH_ID, purchaseNumber, supplierId, warehouseId, userId, purchaseDate,
         subtotalSum.toFixed(0), discountTotalCombined.toFixed(0),
@@ -457,17 +482,19 @@ async function createPurchase({
         paymentType === 'credit' ? dueDate || null : null,
         paymentType === 'cash' ? ppn.grandTotal.toFixed(0) : 0,
         paymentType === 'cash' || ppn.grandTotal.lte(0) ? 'paid' : 'unpaid',
+        bvMemberId || null,
+        bvTotal.toFixed(2),
       ]
     );
 
     for (const row of itemRows) {
       await conn.query(
         `INSERT INTO purchase_items
-          (id, purchase_id, product_id, unit_id, quantity, conversion_factor, quantity_base, cost_per_unit, cost_per_base_unit, discount_amount, subtotal)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (id, purchase_id, product_id, unit_id, quantity, conversion_factor, quantity_base, cost_per_unit, cost_per_base_unit, discount_amount, subtotal, bv_points)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           row.id, purchaseId, row.productId, row.unitId, row.quantity, row.conversionFactor,
-          row.quantityBase, row.costPerUnit, row.costPerBaseUnit, row.discountAmount, row.subtotal,
+          row.quantityBase, row.costPerUnit, row.costPerBaseUnit, row.discountAmount, row.subtotal, row.bvPoints,
         ]
       );
     }
@@ -526,6 +553,8 @@ async function createPurchase({
       grandTotal: ppn.grandTotal.toFixed(0),
       paymentType,
       notes: (notes || '').trim() || null,
+      bvMemberId: bvMemberId || null,
+      bvTotal: bvTotal.toFixed(2),
       items: itemRows,
       journalEntry,
     };

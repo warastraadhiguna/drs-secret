@@ -228,7 +228,24 @@ async function lowStock() {
   };
 }
 
-async function getDashboard({ includePayables }) {
+// BV pembelian BULAN INI per nama member owner vs target bulanan (kalau ada).
+async function memberBvThisMonth(monthStart, today) {
+  const [rows] = await pool.query(
+    `SELECT bm.id, bm.name, bm.monthly_target, COALESCE(SUM(p.bv_total), 0) AS bv, COUNT(p.id) AS purchase_count
+     FROM bv_members bm
+     LEFT JOIN purchases p ON p.bv_member_id = bm.id AND p.status = 'completed' AND p.purchase_date BETWEEN ? AND ?
+     WHERE bm.is_active = 1
+     GROUP BY bm.id, bm.name, bm.monthly_target
+     ORDER BY bm.name`,
+    [monthStart, today]
+  );
+  return rows.map((r) => ({
+    memberId: r.id, name: r.name, bv: bv(r.bv), purchaseCount: Number(r.purchase_count),
+    monthlyTarget: r.monthly_target === null ? null : bv(r.monthly_target),
+  }));
+}
+
+async function getDashboard({ includePayables, includePurchaseBv = false }) {
   const now = new Date();
   const today = dateStr(now);
   const monthStart = dateStr(new Date(now.getFullYear(), now.getMonth(), 1));
@@ -259,8 +276,11 @@ async function getDashboard({ includePayables }) {
     };
   }
 
+  const memberBv = includePurchaseBv ? await memberBvThisMonth(monthStart, today) : null;
+
   return {
     today,
+    memberBv,
     sales: { today: todayTotals, month: monthTotals, lastMonth: lastMonthTotals },
     dailySeries: series,
     actions,

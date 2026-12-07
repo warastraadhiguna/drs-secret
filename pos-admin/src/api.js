@@ -233,6 +233,9 @@ export const api = {
   voidOrder: (id, reason) => request(`/admin/orders/${id}/void`, { method: 'POST', body: { reason } }),
   listShippingMethods: () => request('/admin/orders/shipping-methods'),
 
+  listBvMembers: ({ all = false } = {}) => request(`/admin/bv-members${all ? '?all=1' : ''}`),
+  createBvMember: (payload) => request('/admin/bv-members', { method: 'POST', body: payload }),
+  updateBvMember: (id, payload) => request(`/admin/bv-members/${id}`, { method: 'PUT', body: payload }),
   getBvRecap: ({ startDate, endDate }) => request(`/admin/reports/bv?startDate=${startDate}&endDate=${endDate}`),
   getDashboard: () => request('/admin/reports/dashboard'),
   getSupplierPayablesSummary: () => request('/admin/supplier-payables/summary'),

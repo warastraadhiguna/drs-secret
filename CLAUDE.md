@@ -204,6 +204,20 @@ hardcode 1 (memang toko tunggal).
 - **Rekap BV** (25 Nov 2026): `ReportService.getBvRecap`, GET
   `/api/admin/reports/bv`, layar Laporan → Rekap Poin BV (per bulan tanggal
   invoice, per produk & pelanggan, BV indent ditandai, unduh Excel).
+- **BV pembelian per nama owner** (7 Des 2026, migrasi `src/db/add-purchase-bv.js`):
+  belanja ke BWL pusat dilakukan atas nama salah satu member owner (sementara
+  3 nama) demi target poin. Tabel `bv_members` (nama, kode, target BV/bulan,
+  nonaktif — tanpa hapus), `BvMemberService`, rute `/api/admin/bv-members`
+  (GET izin `purchases.view`; POST/PUT `store_settings.edit`), kartu "Nama
+  Member BWL" di Pengaturan Toko. `purchases.bv_member_id` (NULL = tidak
+  dihitung) + `bv_total`, `purchase_items.bv_points` (total baris; default
+  BV produk x qty dasar, bisa ditimpa `bvPerUnit` per satuan beli),
+  `purchase_drafts.bv_member_id`. Form Pembelian: "Atas nama (BV)" (ingat
+  pilihan terakhir di localStorage) + kolom BV/satuan. Rekap BV tab
+  "Pembelian (atas nama owner)" & Dashboard "BV pembelian bulan ini" — hanya
+  kalau role punya `purchases.view`. Void tidak dihitung; retur pembelian
+  tidak terhubung ke nota asal jadi TIDAK mengurangi BV. Uji:
+  `tests/test-purchase-bv.js`.
 - **Produk jasa/non-stok** (25 Nov 2026, migrasi `src/db/add-service-products.js`):
   `products.is_service`. Ditolak di `StockMovementService.applyStockMovement`
   (satu titik pengaman utk pembelian/pemakaian/retur/opname); OrderService

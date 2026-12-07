@@ -199,7 +199,8 @@ export default function DashboardScreen({ canOpen, onOpenOrders, onOpenCustomer,
     );
   }
 
-  const { sales, actions, lowStock, payables } = data;
+  const { sales, actions, lowStock, payables, memberBv } = data;
+  const fmtBv = (v) => Number(v).toLocaleString('id-ID', { maximumFractionDigits: 2 });
   const monthName = longDate(sales.month.startDate).split(' ').slice(1).join(' ');
   const pendingIndent = Number(sales.month.pendingIndentValue) > 0;
 
@@ -239,6 +240,28 @@ export default function DashboardScreen({ canOpen, onOpenOrders, onOpenCustomer,
           sub={`Bulan lalu ${Number(sales.lastMonth.bv).toLocaleString('id-ID', { maximumFractionDigits: 2 })}`}
         />
       </div>
+
+      {memberBv && memberBv.length > 0 && (
+        <>
+          <h3 className="dash-section-title">BV pembelian {monthName} — atas nama owner</h3>
+          <div className={`dash-grid ${memberBv.length >= 4 ? 'dash-grid-4' : memberBv.length === 3 ? 'dash-grid-3' : 'dash-grid-2'}`}>
+            {memberBv.map((m) => {
+              const target = m.monthlyTarget === null ? null : Number(m.monthlyTarget);
+              const short = target === null ? null : target - Number(m.bv);
+              return (
+                <StatTile
+                  key={m.memberId}
+                  label={m.name}
+                  value={`${fmtBv(m.bv)} BV`}
+                  sub={target === null
+                    ? `${m.purchaseCount} nota pembelian`
+                    : short <= 0 ? `Target ${fmtBv(target)} tercapai ✓` : `Target ${fmtBv(target)} · kurang ${fmtBv(short)}`}
+                />
+              );
+            })}
+          </div>
+        </>
+      )}
 
       <h3 className="dash-section-title">Perlu tindakan</h3>
       <div className={`dash-grid ${payables ? 'dash-grid-4' : 'dash-grid-3'}`}>
