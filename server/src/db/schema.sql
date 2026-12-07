@@ -511,6 +511,9 @@ CREATE TABLE sale_items (
   conversion_factor     DECIMAL(18,4) NOT NULL,
   quantity_base         DECIMAL(18,4) NOT NULL,          -- quantity * conversion_factor
   selling_price         INT           NOT NULL,          -- harga per unit (rupiah)
+  -- Harga normal per unit saat invoice dibuat, utk baris BONUS & ISI PAKET
+  -- (ditampilkan di kolom Harga invoice). NULL utk barang biasa.
+  normal_price          INT           NULL,
   discount_amount       INT           NOT NULL DEFAULT 0,
   subtotal              INT           NOT NULL,          -- (selling_price * quantity) - discount_amount
   cost_per_base_unit    DECIMAL(18,4) NOT NULL,          -- snapshot HPP saat transaksi (WAJIB, bukan hitung ulang)
@@ -1316,7 +1319,9 @@ CREATE TABLE store_settings (
   invoice_bank_info             TEXT         NULL,   -- rekening tujuan transfer (multi-baris)
   invoice_signer_name           VARCHAR(100) NULL,   -- nama penanda tangan
   invoice_footer_note           TEXT         NULL,   -- catatan kaki invoice
+  invoice_place                 VARCHAR(60)  NULL,   -- kota di baris tanggal invoice ("Semarang, 16 September 2026")
   invoice_logo                  MEDIUMTEXT   NULL,   -- data URL gambar logo (PNG/JPEG)
+  invoice_signature             MEDIUMTEXT   NULL,   -- data URL gambar tanda tangan (PNG/JPEG)
   updated_at                   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   updated_by                    CHAR(36)     NULL,
   CONSTRAINT fk_store_settings_user FOREIGN KEY (updated_by) REFERENCES users(id)

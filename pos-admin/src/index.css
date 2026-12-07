@@ -558,3 +558,57 @@ tr.clickable:hover td { background: #f9fafb; }
 .pricelist-tier { font-size: 11.5px; color: #4b5563; }
 .pricelist-section { font-weight: 700; font-size: 15px; margin: 14px 0 6px; }
 .pricelist-notes { margin-top: 14px; font-size: 11.5px; color: #6b7280; }
+
+/* ---------------------------------------------------------------------------
+   Invoice gaya NOTA LAMA toko (InvoiceDocument). Semua bentuk invoice (layar,
+   cetak, gambar WA, PDF) memakai gaya ini.
+   --------------------------------------------------------------------------- */
+.invoice-sheet.nota { font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; font-size: 14px; color: #111; padding: 12mm 14mm; }
+.nota-head { display: grid; grid-template-columns: 150px 1fr auto; gap: 18px; align-items: start; }
+.nota-logo img { max-width: 150px; max-height: 175px; object-fit: contain; display: block; }
+.nota-store-name { font-size: 22px; font-weight: 700; }
+.nota-meta { padding-top: 14px; line-height: 1.55; }
+.nota-address { white-space: pre-line; }
+.nota-no { padding-top: 14px; font-weight: 700; white-space: nowrap; }
+.nota-title {
+  margin: 8px 0 10px; border: 1.5px solid #333; text-align: center;
+  font-size: 26px; font-weight: 700; letter-spacing: 0.02em; padding: 4px 0;
+}
+.nota-table, .nota-totals { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.nota-table th {
+  background: none; color: #111; text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 400;
+  border: 1px solid #333; padding: 3px 6px; text-align: center;
+}
+.nota-table td { border-left: 1px solid #333; border-right: 1px solid #333; border-bottom: none; padding: 2px 6px; vertical-align: top; }
+.nota-table tbody tr:last-child td { border-bottom: 1px solid #333; }
+.nota-table td:first-child { border-left: none; }
+.nota-table th:first-child { border-left: none; }
+.nota-center { text-align: center; }
+.nota-filler td { height: 22px; }
+.nota-free td { color: #c00000; }
+.nota-free-label { display: block; text-align: right; font-weight: 700; }
+.nota-sub { font-size: 11.5px; color: #555; }
+.nota-free .nota-sub { color: #c00000; }
+.nota-money { display: flex; justify-content: space-between; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nota-totals td { border-bottom: 1px solid #333; padding: 3px 6px; }
+.nota-totals td:first-child { text-align: center; }
+.nota-totals td:last-child { border-left: 1px solid #333; }
+.nota-gap td { height: 22px; }
+.nota-grand td { font-weight: 700; }
+.nota-notes { margin-top: 10px; white-space: pre-line; color: #c00000; }
+.nota-footer { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-top: 26px; }
+.nota-bank { line-height: 1.55; }
+.nota-bank-info { white-space: pre-line; font-weight: 700; }
+.nota-right { width: 46%; }
+.nota-paid { display: flex; justify-content: space-between; gap: 12px; padding: 2px 8px; }
+.nota-paid .nota-money { min-width: 140px; }
+.nota-total-box {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  background: #ffff00; padding: 3px 8px; font-weight: 700; border-bottom: 2px solid #333;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.nota-total-box .nota-money { min-width: 140px; }
+.nota-sign { margin-top: 18px; text-align: right; }
+.nota-sign-space { height: 70px; display: flex; justify-content: flex-end; align-items: center; }
+.nota-sign-space img { max-height: 70px; max-width: 160px; object-fit: contain; }
+.nota-sign-name { display: inline-block; min-width: 150px; border-bottom: 1.5px solid #333; text-align: center; font-weight: 700; padding: 0 0 2px; }

@@ -56,6 +56,37 @@ export async function shareBlobs(blobs, filenames, text) {
   await navigator.share({ files, ...(text ? { text } : {}) });
 }
 
+// PDF A4 dari gambar dokumen (1 gambar = 1 halaman) — supaya PDF identik
+// dgn tampilan/gambar (satu sumber: komponen dokumennya).
+export async function blobsToPdf(blobs, filename) {
+  const { jsPDF } = await import('jspdf');
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  for (let i = 0; i < blobs.length; i += 1) {
+    const dataUrl = await new Promise((resolve) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.readAsDataURL(blobs[i]);
+    });
+    const size = await new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+      img.src = dataUrl;
+    });
+    // Lebar penuh A4; kalau terlalu tinggi, perkecil supaya muat 1 halaman.
+    let w = pageW;
+    let h = (size.h / size.w) * w;
+    if (h > pageH) {
+      h = pageH;
+      w = (size.w / size.h) * h;
+    }
+    if (i > 0) doc.addPage();
+    doc.addImage(dataUrl, 'PNG', (pageW - w) / 2, 0, w, h);
+  }
+  doc.save(filename);
+}
+
 export function safeFilePart(s) {
   return String(s || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }

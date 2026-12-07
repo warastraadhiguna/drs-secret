@@ -42,14 +42,14 @@ router.put(
 );
 
 // PUT /api/store-settings/invoice — partial:
-// { nextInvoiceNumber?, bankInfo?, signerName?, footerNote?, logo? (data URL PNG/JPEG, null = hapus) }
+// { nextInvoiceNumber?, bankInfo?, signerName?, footerNote?, place?, logo?, signature? (data URL PNG/JPEG, null = hapus) }
 router.put(
   '/invoice',
   requirePermission('store_settings', 'edit'),
   asyncHandler(async (req, res) => {
-    const { nextInvoiceNumber, bankInfo, signerName, footerNote, logo } = req.body;
+    const { nextInvoiceNumber, bankInfo, signerName, footerNote, place, logo, signature } = req.body;
     const settings = await StoreSettingsService.updateInvoiceSettings({
-      nextInvoiceNumber, bankInfo, signerName, footerNote, logo, userId: req.user.id,
+      nextInvoiceNumber, bankInfo, signerName, footerNote, place, logo, signature, userId: req.user.id,
     });
     res.json({ settings });
   })

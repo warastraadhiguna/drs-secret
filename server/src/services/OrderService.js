@@ -117,12 +117,22 @@ async function resolveBonusItem(conn, item, warehouseId) {
     [warehouseId, item.productId]
   );
   const avgCost = balanceRow ? new Decimal(balanceRow.avg_cost_per_base_unit) : new Decimal(0);
+  // Harga normal (level default) — cuma utk DITAMPILKAN di kolom Harga
+  // invoice ("Total Base (FREE) Rp685.000"); tidak ikut dihitung.
+  const [[priceRow]] = await conn.query(
+    `SELECT pp.price FROM product_prices pp
+     WHERE pp.product_id = ? AND pp.unit_id = ? AND pp.min_qty_base <= ?
+       AND pp.price_level_id = (SELECT id FROM price_levels ORDER BY name LIMIT 1)
+     ORDER BY pp.min_qty_base DESC LIMIT 1`,
+    [item.productId, item.unitId, quantityBase.toFixed(4)]
+  );
   return {
     productId: item.productId,
     unitId: item.unitId,
     quantity,
     conversionFactor,
     quantityBase,
+    normalPrice: priceRow ? new Decimal(priceRow.price).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toFixed(0) : null,
     price: '0',
     basePrice: new Decimal(0),
     manualPriceApplied: false,
@@ -219,6 +229,8 @@ async function expandBundle(conn, item, warehouseId) {
         conversionFactor: c.conversionFactor,
         quantityBase,
         price: amount.div(quantity).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toFixed(0),
+        // Harga normal per satuan isi — kolom Harga paket di invoice = jumlah harga normal isinya.
+        normalPrice: c.unitNormalPrice ? c.unitNormalPrice.toFixed(0) : null,
         basePrice: amount,
         manualPriceApplied: false,
         grossSubtotal: amount,
@@ -524,6 +536,7 @@ async function createOrder({
           conversionFactor: pricing.conversionFactor.toFixed(4),
           quantityBase: pricing.quantityBase.toFixed(4),
           sellingPrice: pricing.price,
+        normalPrice: pricing.normalPrice ?? null,
           discountAmount: pricing.discountAmount.toFixed(0),
           subtotal: pricing.subtotal.toFixed(0),
           costPerBaseUnit: '0',
@@ -569,6 +582,7 @@ async function createOrder({
         conversionFactor: pricing.conversionFactor.toFixed(4),
         quantityBase: pricing.quantityBase.toFixed(4),
         sellingPrice: pricing.price,
+        normalPrice: pricing.normalPrice ?? null,
         discountAmount: pricing.discountAmount.toFixed(0),
         subtotal: pricing.subtotal.toFixed(0),
         costPerBaseUnit: avgCostPerBaseUnit.toFixed(4),
@@ -607,14 +621,14 @@ async function createOrder({
     for (const row of itemRows) {
       await conn.query(
         `INSERT INTO sale_items
-          (id, sale_id, product_id, unit_id, quantity, conversion_factor, quantity_base, selling_price,
+          (id, sale_id, product_id, unit_id, quantity, conversion_factor, quantity_base, selling_price, normal_price,
            discount_amount, subtotal, cost_per_base_unit, total_cost, gross_profit, is_bonus, bv_points,
            line_no, bundle_id, bundle_group, bundle_name, bundle_qty, bundle_price,
            fulfillment_status, fulfilled_at, fulfilled_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           row.id, saleId, row.productId, row.unitId, row.quantity, row.conversionFactor, row.quantityBase,
-          row.sellingPrice, row.discountAmount, row.subtotal, row.costPerBaseUnit, row.totalCost, row.grossProfit,
+          row.sellingPrice, row.normalPrice, row.discountAmount, row.subtotal, row.costPerBaseUnit, row.totalCost, row.grossProfit,
           row.isBonus, row.bvPoints, row.lineNo,
           row.bundle ? row.bundle.bundleId : null,
           row.bundle ? row.bundle.group : null,
@@ -1097,7 +1111,9 @@ async function getInvoiceSettings() {
     bankInfo: s.invoice_bank_info,
     signerName: s.invoice_signer_name,
     footerNote: s.invoice_footer_note,
+    place: s.invoice_place,
     logo: s.invoice_logo,
+    signature: s.invoice_signature,
   };
 }
 
@@ -1156,6 +1172,7 @@ async function getOrderDetail(saleId) {
       unitName: it.unit_name,
       quantity: new Decimal(it.quantity).toFixed(4),
       sellingPrice: new Decimal(it.selling_price).toFixed(0),
+      normalPrice: it.normal_price === null || it.normal_price === undefined ? null : new Decimal(it.normal_price).toFixed(0),
       discountAmount: new Decimal(it.discount_amount).toFixed(0),
       subtotal: new Decimal(it.subtotal).toFixed(0),
       isBonus: !!it.is_bonus,

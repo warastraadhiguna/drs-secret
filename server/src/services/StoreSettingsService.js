@@ -85,7 +85,7 @@ async function updateSettings({ storeName, storeAddress, storePhone, priceLevelS
 // tapi tidak boleh <= nomor invoice yang sudah pernah terpakai — nomor
 // invoice UNIQUE, mundur = bentrok.
 const MAX_LOGO_LENGTH = 1500000; // ~1,1 MB gambar setelah base64
-async function updateInvoiceSettings({ nextInvoiceNumber, bankInfo, signerName, footerNote, logo, userId }) {
+async function updateInvoiceSettings({ nextInvoiceNumber, bankInfo, signerName, footerNote, place, logo, signature, userId }) {
   const current = await getSettings();
   const clean = (v, cur) => (v === undefined ? cur : v === null || String(v).trim() === '' ? null : String(v).trim());
 
@@ -102,30 +102,34 @@ async function updateInvoiceSettings({ nextInvoiceNumber, bankInfo, signerName, 
     }
   }
 
-  let newLogo = current.invoice_logo;
-  if (logo !== undefined) {
-    if (logo === null || logo === '') newLogo = null;
-    else {
-      if (!/^data:image\/(png|jpeg);base64,/.test(logo)) {
-        throw new HttpError(400, 'bad_request', 'Logo harus gambar PNG atau JPEG');
-      }
-      if (logo.length > MAX_LOGO_LENGTH) {
-        throw new HttpError(400, 'bad_request', 'Ukuran logo terlalu besar (maks sekitar 1 MB)');
-      }
-      newLogo = logo;
+  // Gambar (logo / tanda tangan): undefined = tidak diubah, null/'' = hapus.
+  function image(value, currentValue, label) {
+    if (value === undefined) return currentValue;
+    if (value === null || value === '') return null;
+    if (!/^data:image\/(png|jpeg);base64,/.test(value)) {
+      throw new HttpError(400, 'bad_request', `${label} harus gambar PNG atau JPEG`);
     }
+    if (value.length > MAX_LOGO_LENGTH) {
+      throw new HttpError(400, 'bad_request', `Ukuran ${label.toLowerCase()} terlalu besar (maks sekitar 1 MB)`);
+    }
+    return value;
   }
+  const newLogo = image(logo, current.invoice_logo, 'Logo');
+  const newSignature = image(signature, current.invoice_signature, 'Tanda tangan');
 
   await pool.query(
     `UPDATE store_settings
-     SET next_invoice_number = ?, invoice_bank_info = ?, invoice_signer_name = ?, invoice_footer_note = ?, invoice_logo = ?, updated_by = ?
+     SET next_invoice_number = ?, invoice_bank_info = ?, invoice_signer_name = ?, invoice_footer_note = ?,
+         invoice_place = ?, invoice_logo = ?, invoice_signature = ?, updated_by = ?
      WHERE branch_id = ?`,
     [
       newNext,
       clean(bankInfo, current.invoice_bank_info),
       clean(signerName, current.invoice_signer_name),
       clean(footerNote, current.invoice_footer_note),
+      clean(place, current.invoice_place),
       newLogo,
+      newSignature,
       userId,
       BRANCH_ID,
     ]

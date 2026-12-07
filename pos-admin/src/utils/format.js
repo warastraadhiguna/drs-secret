@@ -81,6 +81,9 @@ export function groupInvoiceLines(items) {
         isIndent: false,
         itemIds: [],
         components: [],
+        // Jumlah harga normal isi (utk kolom Harga di invoice); null kalau
+        // ada isi yang harga normalnya tidak tercatat (invoice lama).
+        normalTotal: 0,
       };
       byGroup[it.bundleGroup] = line;
       result.push(line);
@@ -89,9 +92,16 @@ export function groupInvoiceLines(items) {
     line.itemIds.push(it.id);
     if (it.fulfillmentStatus === 'pending') line.isIndent = true;
     line.bvPoints += Number(it.bvPoints || 0);
+    if (line.normalTotal !== null) {
+      line.normalTotal = it.normalPrice === null || it.normalPrice === undefined ? null : line.normalTotal + Number(it.normalPrice) * Number(it.quantity);
+    }
     line.components.push({ productName: it.productName, quantity: it.quantity, unitName: it.unitName });
   }
-  for (const line of Object.values(byGroup)) line.subtotal = String(line.subtotal);
+  for (const line of Object.values(byGroup)) {
+    line.subtotal = String(line.subtotal);
+    // Harga normal per 1 paket.
+    line.normalPrice = line.normalTotal === null ? null : String(Math.round(line.normalTotal / Number(line.quantity || 1)));
+  }
   return result;
 }
 

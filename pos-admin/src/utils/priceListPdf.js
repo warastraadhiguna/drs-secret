@@ -1,5 +1,5 @@
 // PDF daftar harga A4 utk pelanggan — dibuat di browser dgn jsPDF, gaya kop
-// sama dgn utils/invoicePdf.js. Data dari GET /admin/products/price-list
+// sama dgn kop invoice lama (jsPDF). Data dari GET /admin/products/price-list
 // (PriceListService) — isinya sudah aman utk pelanggan (tanpa HPP/stok).
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';

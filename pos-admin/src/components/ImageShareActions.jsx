@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Image as ImageIcon, Copy, Share2, Download } from 'lucide-react';
-import { elementToBlob, downloadBlob, canCopyImage, copyBlob, canShareFiles, shareBlobs } from '../utils/shareImage.js';
+import { Image as ImageIcon, Copy, Share2, Download, FileText } from 'lucide-react';
+import { elementToBlob, downloadBlob, canCopyImage, copyBlob, canShareFiles, shareBlobs, blobsToPdf } from '../utils/shareImage.js';
 
 // Tombol "gambar" utk satu dokumen: Bagikan / Salin / Unduh.
 // `render` = fungsi yang mengembalikan dokumennya (mis. <InvoiceDocument />).
@@ -13,7 +13,9 @@ import { elementToBlob, downloadBlob, canCopyImage, copyBlob, canShareFiles, sha
 // "export-page" -> tiap halaman jadi satu gambar ("nama-1.png", "nama-2.png").
 // Salin cuma bisa 1 gambar (batas clipboard), jadi disembunyikan kalau
 // halamannya lebih dari satu.
-export default function ImageShareActions({ render, filename, shareText, onMessage, onError, compact = false, pageCount = 1 }) {
+// pdfFilename (opsional): tambah tombol "Unduh PDF" — PDF A4 dari gambar yang
+// sama, jadi isinya identik dgn tampilan & gambar WhatsApp.
+export default function ImageShareActions({ render, filename, shareText, onMessage, onError, compact = false, pageCount = 1, pdfFilename = null }) {
   const holderRef = useRef(null);
   const [busy, setBusy] = useState(null);
   const shareable = canShareFiles();
@@ -50,6 +52,8 @@ export default function ImageShareActions({ render, filename, shareText, onMessa
         onMessage?.('Gambar disalin — buka chat WhatsApp lalu tekan Ctrl+V');
       } else if (kind === 'share') {
         await shareBlobs(blobs, names, shareText);
+      } else if (kind === 'pdf') {
+        await blobsToPdf(blobs, pdfFilename);
       }
     } catch (err) {
       if (err?.name !== 'AbortError') onError?.(`Gagal membuat gambar: ${err.message}`);
@@ -71,6 +75,7 @@ export default function ImageShareActions({ render, filename, shareText, onMessa
       {shareable && btn('share', Share2, compact ? 'Bagikan' : `Bagikan gambar${plural}`, 'Kirim gambar langsung ke WhatsApp / aplikasi lain')}
       {copyable && btn('copy', Copy, compact ? 'Salin' : 'Salin gambar', 'Salin gambar, lalu tempel (Ctrl+V) di WhatsApp Web')}
       {btn('download', compact ? Download : ImageIcon, compact ? 'Unduh' : `Unduh gambar${plural}`, 'Unduh sebagai gambar PNG')}
+      {pdfFilename && btn('pdf', FileText, 'Unduh PDF', 'Unduh sebagai PDF A4')}
       {createPortal(
         <div ref={holderRef} className="image-export-holder" aria-hidden="true">{render()}</div>,
         document.body,

@@ -11,7 +11,7 @@ export default function StoreSettingsScreen() {
   const [addressDraft, setAddressDraft] = useState('');
   const [phoneDraft, setPhoneDraft] = useState('');
   const [taxModeDraft, setTaxModeDraft] = useState('non_pkp');
-  const [invoiceDraft, setInvoiceDraft] = useState({ nextInvoiceNumber: '', bankInfo: '', signerName: '', footerNote: '' });
+  const [invoiceDraft, setInvoiceDraft] = useState({ nextInvoiceNumber: '', bankInfo: '', signerName: '', footerNote: '', place: '' });
   const [error, setError] = useState(null);
   const [info, setInfo] = useState(null);
 
@@ -26,6 +26,7 @@ export default function StoreSettingsScreen() {
       bankInfo: s.invoice_bank_info || '',
       signerName: s.invoice_signer_name || '',
       footerNote: s.invoice_footer_note || '',
+      place: s.invoice_place || '',
     });
   }
 
@@ -63,6 +64,7 @@ export default function StoreSettingsScreen() {
         bankInfo: invoiceDraft.bankInfo,
         signerName: invoiceDraft.signerName,
         footerNote: invoiceDraft.footerNote,
+        place: invoiceDraft.place,
       });
       applySettings(d.settings);
       setError(null);
@@ -72,25 +74,28 @@ export default function StoreSettingsScreen() {
     }
   }
 
-  function onLogoFile(e) {
+  // field: 'logo' | 'signature' (gambar tanda tangan di bawah "Dengan senang hati,")
+  const IMAGE_LABEL = { logo: 'Logo', signature: 'Tanda tangan' };
+
+  function onImageFile(field, e) {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
     if (!['image/png', 'image/jpeg'].includes(file.type)) {
-      setError('Logo harus file PNG atau JPEG');
+      setError(`${IMAGE_LABEL[field]} harus file PNG atau JPEG`);
       return;
     }
     if (file.size > 1024 * 1024) {
-      setError('Ukuran logo maksimal 1 MB');
+      setError(`Ukuran ${IMAGE_LABEL[field].toLowerCase()} maksimal 1 MB`);
       return;
     }
     const reader = new FileReader();
     reader.onload = async () => {
       try {
-        const d = await api.updateInvoiceSettings({ logo: reader.result });
+        const d = await api.updateInvoiceSettings({ [field]: reader.result });
         applySettings(d.settings);
         setError(null);
-        setInfo('Logo invoice disimpan');
+        setInfo(`${IMAGE_LABEL[field]} invoice disimpan`);
       } catch (err) {
         setError(err.message);
       }
@@ -98,11 +103,11 @@ export default function StoreSettingsScreen() {
     reader.readAsDataURL(file);
   }
 
-  async function removeLogo() {
+  async function removeImage(field) {
     try {
-      const d = await api.updateInvoiceSettings({ logo: null });
+      const d = await api.updateInvoiceSettings({ [field]: null });
       applySettings(d.settings);
-      setInfo('Logo invoice dihapus');
+      setInfo(`${IMAGE_LABEL[field]} invoice dihapus`);
     } catch (err) {
       setError(err.message);
     }
@@ -163,6 +168,14 @@ export default function StoreSettingsScreen() {
               onChange={(e) => setInvoiceDraft({ ...invoiceDraft, bankInfo: e.target.value })}
               placeholder={'BCA 017.021.2100\na.n. Elsje Yoshida'}
             />
+            <label style={labelStyle}>Kota (di depan tanggal invoice)</label>
+            <input
+              className="input"
+              style={fieldStyle}
+              value={invoiceDraft.place}
+              onChange={(e) => setInvoiceDraft({ ...invoiceDraft, place: e.target.value })}
+              placeholder="Semarang"
+            />
             <label style={labelStyle}>Nama penanda tangan</label>
             <input
               className="input"
@@ -181,22 +194,27 @@ export default function StoreSettingsScreen() {
             <button className="btn-primary" type="submit">Simpan Pengaturan Invoice</button>
           </form>
 
-          <div style={{ borderTop: '1px solid #eee', marginTop: 18, paddingTop: 14 }}>
-            <label style={labelStyle}>Logo invoice</label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
-              {settings?.invoice_logo ? (
-                <img src={settings.invoice_logo} alt="Logo" style={{ maxHeight: 64, maxWidth: 160, border: '1px solid #eee', borderRadius: 4 }} />
-              ) : (
-                <span style={{ color: '#999', fontSize: 13 }}>Belum ada logo</span>
-              )}
-              <label className="btn-secondary" style={{ display: 'inline-block' }}>
-                Pilih gambar…
-                <input type="file" accept="image/png,image/jpeg" onChange={onLogoFile} style={{ display: 'none' }} />
-              </label>
-              {settings?.invoice_logo && <button type="button" className="btn-secondary" onClick={removeLogo}>Hapus logo</button>}
+          {[
+            ['logo', 'Logo invoice', settings?.invoice_logo, 'Kiri atas invoice.'],
+            ['signature', 'Gambar tanda tangan', settings?.invoice_signature, 'Di atas nama penanda tangan. Pakai PNG berlatar transparan.'],
+          ].map(([field, title, src, hint]) => (
+            <div key={field} style={{ borderTop: '1px solid #eee', marginTop: 18, paddingTop: 14 }}>
+              <label style={labelStyle}>{title}</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
+                {src ? (
+                  <img src={src} alt={title} style={{ maxHeight: 64, maxWidth: 160, border: '1px solid #eee', borderRadius: 4 }} />
+                ) : (
+                  <span style={{ color: '#999', fontSize: 13 }}>Belum ada</span>
+                )}
+                <label className="btn-secondary" style={{ display: 'inline-block' }}>
+                  Pilih gambar…
+                  <input type="file" accept="image/png,image/jpeg" onChange={(e) => onImageFile(field, e)} style={{ display: 'none' }} />
+                </label>
+                {src && <button type="button" className="btn-secondary" onClick={() => removeImage(field)}>Hapus</button>}
+              </div>
+              <p style={{ fontSize: 12, color: '#888' }}>{hint} PNG/JPEG, maks 1 MB.</p>
             </div>
-            <p style={{ fontSize: 12, color: '#888' }}>PNG/JPEG, maks 1 MB.</p>
-          </div>
+          ))}
         </div>
 
         <div className="card">

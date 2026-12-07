@@ -740,8 +740,8 @@ async function seed() {
     // PKP di Pengaturan Toko SEBELUM ada transaksi di bulan berjalan.
     await conn.query(
       `INSERT INTO store_settings
-         (branch_id, store_name, store_address, store_phone, tax_mode, next_invoice_number, invoice_bank_info, invoice_signer_name)
-       VALUES (1, ?, ?, NULL, 'non_pkp', 1132, ?, ?)`,
+         (branch_id, store_name, store_address, store_phone, tax_mode, next_invoice_number, invoice_bank_info, invoice_signer_name, invoice_place)
+       VALUES (1, ?, ?, NULL, 'non_pkp', 1132, ?, ?, 'Semarang')`,
       ["DR's Secret Semarang", "Semarang", "BCA 017.021.2100\na.n. Elsje Yoshida", "Ema"],
     );
 

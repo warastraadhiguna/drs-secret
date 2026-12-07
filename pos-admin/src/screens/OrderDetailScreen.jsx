@@ -7,7 +7,6 @@ import InvoiceDocument from '../components/InvoiceDocument.jsx';
 import ReceiptDocument, { receiptFigures } from '../components/ReceiptDocument.jsx';
 import ImageShareActions from '../components/ImageShareActions.jsx';
 import { safeFilePart } from '../utils/shareImage.js';
-import { downloadInvoicePdf } from '../utils/invoicePdf.js';
 import {
   rupiah, qty, longDate, shortDate, dateTime, todayStr, isPickup, groupInvoiceLines, componentsText,
   PAYMENT_STATUS_LABEL, SHIPPING_STATUS_LABEL, paymentBadgeStyle, shippingBadgeStyle,
@@ -165,14 +164,6 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
     }
   }
 
-  async function downloadPdf() {
-    try {
-      await downloadInvoicePdf(order);
-    } catch (err) {
-      setError(`Gagal membuat PDF: ${err.message}`);
-    }
-  }
-
   if (!order) {
     return (
       <div>
@@ -212,11 +203,11 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
             render={() => <InvoiceDocument order={order} />}
             filename={`Invoice-${order.invoiceNumber}-${safeFilePart(order.customerName)}.png`}
             shareText={`Invoice #${order.invoiceNumber} — total ${rupiah(order.totalDue)}`}
+            pdfFilename={`Invoice-${order.invoiceNumber}-${safeFilePart(order.customerName)}.pdf`}
             onMessage={setInfo}
             onError={setError}
           />
           <button className="btn-secondary" onClick={copyWa}>Salin teks WA</button>
-          <button className="btn-secondary" onClick={downloadPdf}>Unduh PDF</button>
           <button className="btn-primary" onClick={printInvoice}>Cetak</button>
         </div>
       </div>
@@ -424,6 +415,7 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
                 render={() => <ReceiptDocument order={order} payment={receiptPayment} />}
                 filename={`Bukti-Bayar-${order.invoiceNumber}-${receiptFigures(order, receiptPayment).seq}-${safeFilePart(order.customerName)}.png`}
                 shareText={`Bukti pembayaran Invoice #${order.invoiceNumber} — ${rupiah(receiptPayment.amount)}`}
+                pdfFilename={`Bukti-Bayar-${order.invoiceNumber}-${receiptFigures(order, receiptPayment).seq}.pdf`}
                 onMessage={setInfo}
                 onError={setError}
               />

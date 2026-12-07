@@ -17,3 +17,6 @@ drs-secret-release.tar.gz
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Aset toko (logo, tanda tangan) — JANGAN ke repo (repo publik)
+aset-toko/

@@ -136,9 +136,21 @@ hardcode 1 (memang toko tunggal).
   nomor invoice ("1132"). Nota kasir lama tetap refund penuh.
 - **Bonus/gratis**: `sale_items.is_bonus` — harga 0, tidak kena aturan HPP.
 - **BV**: `products.bv_points` → snapshot `sale_items.bv_points`, `sales.bv_total`.
-- **Cetak/PDF invoice A4**: `InvoiceDocument.jsx` (cetak browser) &
-  `utils/invoicePdf.js` (jsPDF) — isinya harus dijaga sama. Logo, rekening,
-  penanda tangan, catatan kaki di Pengaturan Toko → Invoice.
+- **Cetak/PDF invoice A4** (format NOTA LAMA toko, 7 Des 2026, migrasi
+  `src/db/add-invoice-layout.js`): SATU komponen `InvoiceDocument.jsx` utk
+  layar, cetak, gambar WA, dan PDF (PDF = foto komponen via html2canvas →
+  jsPDF, `blobsToPdf` di `shareImage.js`, prop `pdfFilename` di
+  ImageShareActions; `invoicePdf.js` dihapus). Logo kiri, "{kota}, tanggal",
+  NO: 4 digit, tabel Qty|Nama|Harga|Jumlah, baris FREE merah dgn harga
+  normalnya, paket = harga normal isi vs harga promo, kotak TOTAL kuning,
+  gambar tanda tangan. `sale_items.normal_price` = snapshot harga level
+  default utk bonus & isi paket (hanya tampilan). Pengaturan Toko → Invoice:
+  kota (`invoice_place`), logo, gambar tanda tangan (`invoice_signature`),
+  rekening, penanda tangan. File logo/ttd asli di `aset-toko/` (gitignored —
+  repo publik, JANGAN di-commit).
+- **Katalog BWL** (price list 1 Jan 2025): `server/src/db/data/katalog-bwl-2025-01-01.sql`
+  — SQL mentah, aman dijalankan ulang (SKU baru disisipkan; SKU lama cuma
+  harga & BV diperbarui). Uji: `tests/test-katalog.js`.
 - **Gambar utk WhatsApp** (7 Des 2026): `components/ImageShareActions.jsx` +
   `utils/shareImage.js` (html2canvas, PNG scale 2) — Bagikan (Web Share, di
   HP) / Salin (clipboard, tempel di WA Web) / Unduh. Dokumen dirender di luar
@@ -231,8 +243,8 @@ Selesai 25 Nov 2026: (1) data pelanggan, (2) modul invoice/pesanan + piutang,
 
 Juga selesai: (9) rekap BV & produk jasa, (10) hapus sync & `pos-client-kasir`.
 
-- **Katalog BWL**: belum diisi (seed `PRODUCTS` kosong) — menunggu price list
-  dari pemilik (nama, kode, satuan, harga jual, BV, harga beli/HPP awal, stok awal).
+- **Katalog BWL**: SQL siap (lihat atas); HPP awal & stok awal masih diisi
+  lewat Pembelian/opname.
 - Koreksi invoice (5 Des 2026): invoice tersimpan TIDAK pernah diedit
   langsung. Detail invoice punya "Salin ke invoice baru" & "Koreksi invoice"
   (= void dgn alasan "Koreksi: ..." lalu buka salinannya) →
