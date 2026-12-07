@@ -3,6 +3,9 @@ import { api } from '../api.js';
 import Banner from '../components/Banner.jsx';
 import { todayStr } from '../utils/format.js';
 import { downloadPriceListPdf } from '../utils/priceListPdf.js';
+import ImageShareActions from '../components/ImageShareActions.jsx';
+import PriceListImagePages, { priceListPages } from '../components/PriceListImagePages.jsx';
+import { safeFilePart } from '../utils/shareImage.js';
 
 const PAGE_SIZE = 20;
 
@@ -22,6 +25,11 @@ export default function ProductsScreen({ onSelectProduct }) {
   const [printOptions, setPrintOptions] = useState(null);
   const [printForm, setPrintForm] = useState({ priceLevelIds: [], categoryId: '', showBv: true, includeBundles: true, effectiveDate: todayStr() });
   const [printing, setPrinting] = useState(false);
+  // Daftar harga yang sudah disiapkan sbg gambar (WhatsApp). Dikosongkan
+  // tiap kali pilihan cetak berubah supaya gambar tidak basi.
+  const [imageList, setImageList] = useState(null);
+  const [info, setInfo] = useState(null);
+  useEffect(() => { setImageList(null); }, [printForm]);
 
   function reload(targetPage = page) {
     api.listProducts({ q: query, page: targetPage, limit: PAGE_SIZE })
@@ -77,21 +85,43 @@ export default function ProductsScreen({ onSelectProduct }) {
     }));
   }
 
+  async function fetchPriceList() {
+    // Urutan kolom harga ikut urutan level di daftar, bukan urutan klik.
+    const orderedIds = printOptions.priceLevels.map((l) => l.id).filter((id) => printForm.priceLevelIds.includes(id));
+    const { priceList } = await api.getPriceList({
+      priceLevelIds: orderedIds,
+      categoryId: printForm.categoryId || null,
+      includeBundles: printForm.includeBundles && !printForm.categoryId,
+    });
+    return priceList;
+  }
+
+  async function prepareImages() {
+    if (printForm.priceLevelIds.length === 0) {
+      setError('Pilih minimal satu level harga');
+      return;
+    }
+    setPrinting(true);
+    try {
+      const priceList = await fetchPriceList();
+      setImageList({ priceList, effectiveDate: printForm.effectiveDate || todayStr(), showBv: printForm.showBv });
+      setError(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPrinting(false);
+    }
+  }
+
   async function submitPrint(e) {
     e.preventDefault();
     if (printForm.priceLevelIds.length === 0) {
       setError('Pilih minimal satu level harga');
       return;
     }
-    // Urutan kolom harga ikut urutan level di daftar, bukan urutan klik.
-    const orderedIds = printOptions.priceLevels.map((l) => l.id).filter((id) => printForm.priceLevelIds.includes(id));
     setPrinting(true);
     try {
-      const { priceList } = await api.getPriceList({
-        priceLevelIds: orderedIds,
-        categoryId: printForm.categoryId || null,
-        includeBundles: printForm.includeBundles && !printForm.categoryId,
-      });
+      const priceList = await fetchPriceList();
       await downloadPriceListPdf(priceList, { effectiveDate: printForm.effectiveDate || todayStr(), showBv: printForm.showBv });
       setError(null);
     } catch (err) {
@@ -174,11 +204,39 @@ export default function ProductsScreen({ onSelectProduct }) {
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                <button className="btn-primary" type="submit" disabled={printing}>{printing ? 'Membuat PDF...' : 'Unduh PDF'}</button>
+                <button className="btn-primary" type="submit" disabled={printing}>{printing ? 'Memproses...' : 'Unduh PDF'}</button>
+                <button className="btn-secondary" type="button" onClick={prepareImages} disabled={printing}>Buat gambar (WhatsApp)</button>
                 <button className="btn-secondary" type="button" onClick={() => setShowPrint(false)}>Tutup</button>
               </div>
             </form>
           )}
+
+          {imageList && (() => {
+            const pageCount = priceListPages(imageList.priceList, imageList.showBv).length;
+            const render = () => <PriceListImagePages {...imageList} />;
+            return (
+              <div style={{ borderTop: '1px solid #eee', marginTop: 16, paddingTop: 14 }}>
+                <div style={{ fontSize: 13, marginBottom: 8 }}>
+                  Gambar siap: <strong>{pageCount} halaman</strong>
+                  {pageCount > 1 ? ' — kirim semua gambar ke pelanggan.' : '.'}
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                  <ImageShareActions
+                    render={render}
+                    pageCount={pageCount}
+                    filename={`Daftar-Harga-${safeFilePart(imageList.priceList.header?.storeName)}-${imageList.effectiveDate}.png`}
+                    shareText={`Daftar harga berlaku mulai ${imageList.effectiveDate}`}
+                    onMessage={setInfo}
+                    onError={setError}
+                  />
+                </div>
+                <Banner type="success" message={info} onClose={() => setInfo(null)} />
+                <div style={{ background: '#e5e7eb', padding: 12, borderRadius: 8, maxHeight: 520, overflow: 'auto' }}>
+                  <div style={{ width: 'fit-content', margin: '0 auto' }}>{render()}</div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 

@@ -14,18 +14,18 @@ function loadImageSize(dataUrl) {
   });
 }
 
-function titleCase(s) {
+export function titleCase(s) {
   return String(s || '').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function formatBv(v) {
+export function formatBv(v) {
   const n = Number(v || 0);
   return n > 0 ? n.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : '-';
 }
 
 // Isi sel harga: harga tier terendah, lalu tier lain sbg "mulai N satuan".
 // min_qty_base dalam base unit -> dikonversi ke satuan baris ini.
-function priceCell(tiers, unit) {
+export function priceCell(tiers, unit) {
   if (!tiers || tiers.length === 0) return '-';
   const conv = Number(unit.conversionFactor) || 1;
   const lines = [rupiah(tiers[0].price)];

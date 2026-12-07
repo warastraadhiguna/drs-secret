@@ -146,7 +146,13 @@ hardcode 1 (memang toko tunggal).
   Dipakai utk invoice & **bukti pembayaran** (`components/ReceiptDocument.jsx`,
   kwitansi per pembayaran: no. `<invoice>/<urutan>`, terbilang, sisa tagihan
   s/d pembayaran itu, cap LUNAS) — tombol "Bukti bayar" per pembayaran, dan
-  otomatis terbuka setelah mencatat pembayaran.
+  otomatis terbuka setelah mencatat pembayaran. **Daftar harga** juga bisa
+  jadi gambar (`components/PriceListImagePages.jsx`, tombol "Buat gambar
+  (WhatsApp)" di panel cetak Produk): dipecah per halaman pas layar HP
+  (`PAGE_BUDGET` bobot baris), tiap `.export-page` = 1 gambar; helper harga
+  (`priceCell`, `formatBv`, `titleCase`) dipakai bersama dgn `priceListPdf.js`.
+  Dokumen berhalaman: Salin dimatikan (clipboard cuma 1 gambar), Unduh/Bagikan
+  mengirim semua halaman.
 - **Paket promo** (25 Nov 2026, migrasi `src/db/add-bundles.js`): tabel
   `bundles` + `bundle_items`, `BundleService`, rute `/api/admin/bundles`,
   layar Paket Promo. Di invoice 1 paket dipecah jadi 1 baris `sale_items` per

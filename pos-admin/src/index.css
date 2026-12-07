@@ -543,3 +543,18 @@ tr.clickable:hover td { background: #f9fafb; }
   body.printing-receipt .receipt-sheet { box-shadow: none; }
   body.printing-receipt { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Daftar harga sbg gambar (PriceListImagePages) — 1 halaman = 1 gambar,
+   lebar & tinggi pas dibaca di layar HP. */
+.pricelist-sheet {
+  background: #fff; color: #111; width: 720px; box-sizing: border-box;
+  padding: 28px 30px 24px; font-size: 13px; line-height: 1.4;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
+}
+.image-export-holder .pricelist-sheet { box-shadow: none; }
+.pricelist-table td { padding: 5px 8px; font-size: 13px; }
+.pricelist-table th { font-size: 12px; padding: 6px 8px; }
+.pricelist-cat td { background: #eef1f5; font-weight: 700; color: #1f2937; }
+.pricelist-tier { font-size: 11.5px; color: #4b5563; }
+.pricelist-section { font-weight: 700; font-size: 15px; margin: 14px 0 6px; }
+.pricelist-notes { margin-top: 14px; font-size: 11.5px; color: #6b7280; }

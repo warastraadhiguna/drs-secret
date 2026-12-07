@@ -1,37 +1,55 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Image as ImageIcon, Copy, Share2, Download } from 'lucide-react';
-import { elementToBlob, downloadBlob, canCopyImage, copyBlob, canShareFiles, shareBlob } from '../utils/shareImage.js';
+import { elementToBlob, downloadBlob, canCopyImage, copyBlob, canShareFiles, shareBlobs } from '../utils/shareImage.js';
 
-// Tombol "gambar" utk satu dokumen: Unduh / Salin / Bagikan.
+// Tombol "gambar" utk satu dokumen: Bagikan / Salin / Unduh.
 // `render` = fungsi yang mengembalikan dokumennya (mis. <InvoiceDocument />).
 // Dokumen dirender di luar layar (tidak terlihat, tapi tetap di-layout
 // supaya bisa difoto html2canvas), terpisah dari pratinjau di halaman —
 // jadi pratinjau boleh disembunyikan / diskalakan tanpa mempengaruhi hasil.
-export default function ImageShareActions({ render, filename, shareText, onMessage, onError, compact = false }) {
+//
+// Dokumen BERHALAMAN (mis. daftar harga): tiap halaman diberi class
+// "export-page" -> tiap halaman jadi satu gambar ("nama-1.png", "nama-2.png").
+// Salin cuma bisa 1 gambar (batas clipboard), jadi disembunyikan kalau
+// halamannya lebih dari satu.
+export default function ImageShareActions({ render, filename, shareText, onMessage, onError, compact = false, pageCount = 1 }) {
   const holderRef = useRef(null);
   const [busy, setBusy] = useState(null);
   const shareable = canShareFiles();
-  const copyable = canCopyImage();
+  const copyable = canCopyImage() && pageCount <= 1;
 
-  async function makeBlob() {
-    const target = holderRef.current?.firstElementChild;
-    if (!target) throw new Error('Dokumen belum siap');
-    return elementToBlob(target);
+  function pageFilename(i, total) {
+    if (total <= 1) return filename;
+    return filename.replace(/\.png$/i, `-hal${i + 1}.png`);
+  }
+
+  async function makeBlobs() {
+    const holder = holderRef.current;
+    if (!holder) throw new Error('Dokumen belum siap');
+    const pages = holder.querySelectorAll('.export-page');
+    const targets = pages.length > 0 ? [...pages] : [holder.firstElementChild].filter(Boolean);
+    if (targets.length === 0) throw new Error('Dokumen belum siap');
+    const blobs = [];
+    for (const el of targets) blobs.push(await elementToBlob(el));
+    return blobs;
   }
 
   async function act(kind) {
     setBusy(kind);
     try {
-      const blob = await makeBlob();
+      const blobs = await makeBlobs();
+      const names = blobs.map((_, i) => pageFilename(i, blobs.length));
       if (kind === 'download') {
-        downloadBlob(blob, filename);
-        onMessage?.('Gambar diunduh — kirim lewat WhatsApp sebagai foto');
+        blobs.forEach((b, i) => setTimeout(() => downloadBlob(b, names[i]), i * 400));
+        onMessage?.(blobs.length > 1
+          ? `${blobs.length} gambar diunduh — kirim semuanya lewat WhatsApp sebagai foto`
+          : 'Gambar diunduh — kirim lewat WhatsApp sebagai foto');
       } else if (kind === 'copy') {
-        await copyBlob(blob);
+        await copyBlob(blobs[0]);
         onMessage?.('Gambar disalin — buka chat WhatsApp lalu tekan Ctrl+V');
       } else if (kind === 'share') {
-        await shareBlob(blob, filename, shareText);
+        await shareBlobs(blobs, names, shareText);
       }
     } catch (err) {
       if (err?.name !== 'AbortError') onError?.(`Gagal membuat gambar: ${err.message}`);
@@ -47,11 +65,12 @@ export default function ImageShareActions({ render, filename, shareText, onMessa
     </button>
   );
 
+  const plural = pageCount > 1 ? ` (${pageCount})` : '';
   return (
     <>
-      {shareable && btn('share', Share2, compact ? 'Bagikan' : 'Bagikan gambar', 'Kirim gambar langsung ke WhatsApp / aplikasi lain')}
+      {shareable && btn('share', Share2, compact ? 'Bagikan' : `Bagikan gambar${plural}`, 'Kirim gambar langsung ke WhatsApp / aplikasi lain')}
       {copyable && btn('copy', Copy, compact ? 'Salin' : 'Salin gambar', 'Salin gambar, lalu tempel (Ctrl+V) di WhatsApp Web')}
-      {btn('download', compact ? Download : ImageIcon, compact ? 'Unduh' : 'Unduh gambar', 'Unduh sebagai gambar PNG')}
+      {btn('download', compact ? Download : ImageIcon, compact ? 'Unduh' : `Unduh gambar${plural}`, 'Unduh sebagai gambar PNG')}
       {createPortal(
         <div ref={holderRef} className="image-export-holder" aria-hidden="true">{render()}</div>,
         document.body,

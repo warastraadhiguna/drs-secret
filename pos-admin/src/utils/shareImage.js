@@ -47,8 +47,13 @@ export function canShareFiles() {
 }
 
 export async function shareBlob(blob, filename, text) {
-  const file = new File([blob], filename, { type: 'image/png' });
-  await navigator.share({ files: [file], ...(text ? { text } : {}) });
+  return shareBlobs([blob], [filename], text);
+}
+
+// Beberapa gambar sekaligus (mis. daftar harga berhalaman).
+export async function shareBlobs(blobs, filenames, text) {
+  const files = blobs.map((b, i) => new File([b], filenames[i], { type: 'image/png' }));
+  await navigator.share({ files, ...(text ? { text } : {}) });
 }
 
 export function safeFilePart(s) {
