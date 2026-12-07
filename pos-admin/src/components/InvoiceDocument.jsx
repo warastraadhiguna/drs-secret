@@ -26,6 +26,8 @@ function Money({ value, minus = false }) {
 }
 
 function qtyText(line) {
+  // Jasa FREE (mis. konsultasi): tanpa qty, seperti "FREE konsultasi" di nota lama.
+  if (line.isBonus && line.isService) return '';
   const n = qty(line.quantity);
   // Satuan cuma ditulis kalau bukan satuan "biasa" (nota: "2", "1 lembar").
   if (line.kind === 'bundle' || !line.unitName || line.unitName === 'pcs') return n;

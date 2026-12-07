@@ -132,7 +132,9 @@ export default function OrderCreateScreen({ onCreated, onCancel, copyFrom = null
         units: d.units,
         unitId: d.matchedUnit.unit_id,
         quantity: '1',
-        isBonus: false,
+        // Produk tanpa harga sama sekali (mis. jasa "Konsultasi") cuma bisa
+        // diberikan FREE -> langsung dicentang Bonus.
+        isBonus: (d.prices || []).length === 0,
         discount: '',
       }]);
       setSearchKey((k) => k + 1);

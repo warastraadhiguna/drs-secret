@@ -142,6 +142,27 @@ WHERE @level_id IS NOT NULL
     WHERE pp.product_id = p.id AND pp.unit_id = su.id AND pp.price_level_id = @level_id AND pp.min_qty_base = 0
   );
 
+-- 6) Jasa yang biasa diberikan FREE di invoice (mis. "FREE konsultasi").
+--    Produk JASA (tanpa stok, HPP 0), sengaja TANPA harga: di invoice
+--    ditambahkan sebagai baris FREE -> tampil "Konsultasi (FREE)" / FREE, dan
+--    tidak ikut tercetak di daftar harga. Kalau sudah ada, tidak disentuh.
+--    Mau memberi nilai (mis. Rp 150.000 supaya tampil di kolom Harga)? Isi
+--    harganya lewat halaman Produk.
+INSERT INTO units (id, name) SELECT UUID(), 'kali' FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM units WHERE name = 'kali');
+INSERT INTO product_categories (id, name)
+SELECT UUID(), 'Jasa' FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM product_categories WHERE name = 'Jasa');
+INSERT INTO products (id, category_id, base_unit_id, sku, name, bv_points, is_active, is_service)
+SELECT UUID(),
+       (SELECT id FROM product_categories WHERE name = 'Jasa' ORDER BY created_at LIMIT 1),
+       (SELECT id FROM units WHERE name = 'kali' LIMIT 1),
+       'KONSUL', 'Konsultasi', 0, 1, 1
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM products WHERE sku = 'KONSUL');
+INSERT INTO product_units (id, product_id, unit_id, conversion_factor, is_base_unit)
+SELECT UUID(), p.id, p.base_unit_id, 1, 1
+FROM products p
+WHERE p.sku = 'KONSUL'
+  AND NOT EXISTS (SELECT 1 FROM product_units pu WHERE pu.product_id = p.id AND pu.unit_id = p.base_unit_id);
+
 -- Ringkasan hasil (ditampilkan oleh client mysql).
 SELECT COUNT(*) AS produk_di_katalog,
        SUM(EXISTS (SELECT 1 FROM products p WHERE p.sku = t.sku)) AS produk_ada_di_database

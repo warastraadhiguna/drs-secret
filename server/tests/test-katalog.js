@@ -46,6 +46,10 @@ runSuite(async () => {
   const [[s5]] = await pool.query(`SELECT p.name, p.bv_points, pp.price FROM products p JOIN product_prices pp ON pp.product_id = p.id WHERE p.sku = '#5'`);
   check('jalan kedua: harga & BV diperbarui, nama buatan toko dipertahankan', Number(s5.price) === 875000 && Number(s5.bv_points) === 26 && s5.name.includes('diubah toko'));
 
+  const [konsul] = await pool.query(`SELECT p.id, p.is_service, u.name unit, (SELECT COUNT(*) FROM product_prices pp WHERE pp.product_id = p.id) prices
+    FROM products p JOIN units u ON u.id = p.base_unit_id WHERE p.sku = 'KONSUL'`);
+  check('Konsultasi: 1 produk jasa, satuan kali, tanpa harga', konsul.length === 1 && konsul[0].is_service === 1 && konsul[0].unit === 'kali' && Number(konsul[0].prices) === 0);
+
   const { admin2: user, level, warehouseId } = await base();
   const pl = await PriceListService.getPriceList({ priceLevelIds: [level.id] });
   check('daftar harga: 6 kategori', pl.categories.map((c) => c.name).join('|') === "Aestier|Avance|DR's Secret|Miraglo|Optrimax|PentaLab", pl.categories.map((c) => c.name).join('|'));
@@ -61,7 +65,8 @@ runSuite(async () => {
       (SELECT id FROM products WHERE sku='A3-AA') aa, (SELECT id FROM products WHERE sku='A3-ESS') ess,
       (SELECT id FROM products WHERE sku='A5') a5, (SELECT id FROM products WHERE sku='VEM') vem,
       (SELECT id FROM products WHERE sku='T2-118') t2, (SELECT id FROM units WHERE name='lembar') lembar,
-      (SELECT id FROM units WHERE name='pcs') pcs`);
+      (SELECT id FROM units WHERE name='pcs') pcs,
+      (SELECT id FROM products WHERE sku='KONSUL') konsul, (SELECT id FROM units WHERE name='kali') kali`);
   for (const pid of [ids.aa, ids.ess, ids.a5, ids.t2]) await stockIn(warehouseId, pid, 10, 300000);
   await stockIn(warehouseId, ids.vem, 100, 40000); // 100 lembar = 10 box
   const arSet = await BundleService.createBundle({ name: "Promo PWP B'Day AR Set", price: 1900000, items: [{ productId: ids.aa, unitId: ids.pcs, quantity: 1 }, { productId: ids.ess, unitId: ids.pcs, quantity: 1 }] });
@@ -69,6 +74,7 @@ runSuite(async () => {
   const o = await OrderService.createOrder({
     userId: user.id, userRole: user.role, customerId: cust.id,
     items: [
+      { productId: ids.konsul, unitId: ids.kali, quantity: 1, isBonus: true },
       { productId: ids.t2, unitId: ids.pcs, quantity: 2, priceLevelId: level.id },
       { bundleId: arSet.id, quantity: 1, priceLevelId: level.id },
       { productId: ids.a5, unitId: ids.pcs, quantity: 1, isBonus: true },
@@ -89,6 +95,10 @@ runSuite(async () => {
   const arRows = d.items.filter((i) => i.bundleGroup);
   const normalSum = arRows.reduce((s, i) => s + Number(i.normalPrice) * Number(i.quantity), 0);
   check('AR Set: harga normal isi 2.395.000, harga paket 1.900.000', normalSum === 2395000 && arRows[0].bundlePrice === '1900000', String(normalSum));
+  const kRow = d.items.find((i) => i.productId === ids.konsul);
+  check('FREE konsultasi: baris pertama, jasa, tanpa harga & HPP', d.items[0].productId === ids.konsul && kRow.isBonus && kRow.isService && kRow.normalPrice === null && kRow.subtotal === '0');
+  const [[kStock]] = await pool.query(`SELECT COUNT(*) n FROM stock_movements WHERE product_id = ?`, [ids.konsul]);
+  check('FREE konsultasi: tidak ada gerakan stok', Number(kStock.n) === 0);
   const t2 = d.items.find((i) => i.productId === ids.t2);
   check('barang biasa: harga normal tidak disimpan', t2.normalPrice === null);
 });

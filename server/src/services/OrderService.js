@@ -1130,7 +1130,7 @@ async function getOrderDetail(saleId) {
   if (!row) throw new HttpError(404, 'order_not_found', 'Invoice tidak ditemukan');
 
   const [items] = await pool.query(
-    `SELECT si.*, p.name AS product_name, p.sku, u.name AS unit_name
+    `SELECT si.*, p.name AS product_name, p.sku, p.is_service, u.name AS unit_name
      FROM sale_items si
      JOIN products p ON p.id = si.product_id
      JOIN units u ON u.id = si.unit_id
@@ -1176,6 +1176,7 @@ async function getOrderDetail(saleId) {
       discountAmount: new Decimal(it.discount_amount).toFixed(0),
       subtotal: new Decimal(it.subtotal).toFixed(0),
       isBonus: !!it.is_bonus,
+      isService: !!it.is_service,
       bvPoints: new Decimal(it.bv_points || 0).toFixed(2),
       fulfillmentStatus: it.fulfillment_status,
       fulfilledAt: it.fulfilled_at,

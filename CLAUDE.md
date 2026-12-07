@@ -150,7 +150,10 @@ hardcode 1 (memang toko tunggal).
   repo publik, JANGAN di-commit).
 - **Katalog BWL** (price list 1 Jan 2025): `server/src/db/data/katalog-bwl-2025-01-01.sql`
   — SQL mentah, aman dijalankan ulang (SKU baru disisipkan; SKU lama cuma
-  harga & BV diperbarui). Uji: `tests/test-katalog.js`.
+  harga & BV diperbarui). Juga membuat jasa `KONSUL` "Konsultasi" (kategori
+  Jasa, satuan kali, TANPA harga) utk baris "FREE konsultasi": produk tanpa
+  harga otomatis dicentang Bonus di Buat Invoice; jasa FREE tampil tanpa Qty
+  di invoice (`isService` di detail order). Uji: `tests/test-katalog.js`.
 - **Gambar utk WhatsApp** (7 Des 2026): `components/ImageShareActions.jsx` +
   `utils/shareImage.js` (html2canvas, PNG scale 2) — Bagikan (Web Share, di
   HP) / Salin (clipboard, tempel di WA Web) / Unduh. Dokumen dirender di luar
