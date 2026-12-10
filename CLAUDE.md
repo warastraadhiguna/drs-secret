@@ -218,6 +218,15 @@ hardcode 1 (memang toko tunggal).
   kalau role punya `purchases.view`. Void tidak dihitung; retur pembelian
   tidak terhubung ke nota asal jadi TIDAK mengurangi BV. Uji:
   `tests/test-purchase-bv.js`.
+- **Nama kurir toko** (10 Des 2026, migrasi `src/db/add-couriers.js`): tabel
+  `couriers` (nama, HP, nonaktif — tanpa hapus), `CourierService`, rute
+  `/api/admin/couriers` (GET `orders.view`; POST/PUT `store_settings.edit`),
+  kartu "Kurir" di Pengaturan Toko. `sales.courier_id` HANYA terisi kalau
+  cara kirim mengandung "kurir" (`isCourierMethod` server = `isCourier`
+  di format.js; ganti cara kirim lain -> dikosongkan; kurir tersimpan boleh
+  tetap walau sudah nonaktif). Tampil sebagai "Kurir Sukiman"
+  (`shippingLabel`) di invoice/WA/daftar; daftar Invoice bisa difilter
+  `courierId` + ringkasan total ongkir. Uji: `tests/test-couriers.js`.
 - **Produk jasa/non-stok** (25 Nov 2026, migrasi `src/db/add-service-products.js`):
   `products.is_service`. Ditolak di `StockMovementService.applyStockMovement`
   (satu titik pengaman utk pembelian/pemakaian/retur/opname); OrderService

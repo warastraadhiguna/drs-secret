@@ -433,6 +433,17 @@ CREATE INDEX idx_bundle_items_bundle ON bundle_items(bundle_id);
 -- ongkir — supaya laporan omzet/laba, retur, dan jurnal penjualan lama tidak
 -- berubah makna. Total tagihan ke pelanggan = total_due = grand_total +
 -- shipping_fee. amount_paid = jumlah pembayaran aktif (tidak di-void).
+-- Kurir toko (mis. "Sukiman") — dipilih di invoice kalau cara kirim "Kurir".
+DROP TABLE IF EXISTS couriers;
+CREATE TABLE couriers (
+  id          CHAR(36)     NOT NULL PRIMARY KEY,
+  name        VARCHAR(100) NOT NULL UNIQUE,
+  phone       VARCHAR(30)  NULL,
+  is_active   TINYINT(1)   NOT NULL DEFAULT 1,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
 DROP TABLE IF EXISTS sales;
 CREATE TABLE sales (
   id                 CHAR(36)     NOT NULL PRIMARY KEY,
@@ -449,6 +460,7 @@ CREATE TABLE sales (
   customer_city      VARCHAR(100) NULL,              -- snapshot
   shipping_address   TEXT         NULL,              -- snapshot alamat kirim
   shipping_method    VARCHAR(50)  NULL,              -- JNT/JNE/KC/Ambil sendiri/... (teks bebas)
+  courier_id         CHAR(36)     NULL,              -- kurir toko kalau cara kirim "Kurir" (couriers)
   shipping_fee       INT          NOT NULL DEFAULT 0,
   tracking_number    VARCHAR(100) NULL,
   shipping_status    VARCHAR(10)  NOT NULL DEFAULT 'pending',  -- 'pending' | 'shipped'
@@ -490,7 +502,8 @@ CREATE TABLE sales (
   CONSTRAINT fk_sales_user FOREIGN KEY (user_id) REFERENCES users(id),
   CONSTRAINT fk_sales_customer FOREIGN KEY (customer_id) REFERENCES customers(id),
   CONSTRAINT fk_sales_shipped_by FOREIGN KEY (shipped_by) REFERENCES users(id),
-  CONSTRAINT fk_sales_voided_by FOREIGN KEY (voided_by) REFERENCES users(id)
+  CONSTRAINT fk_sales_voided_by FOREIGN KEY (voided_by) REFERENCES users(id),
+  CONSTRAINT fk_sales_courier FOREIGN KEY (courier_id) REFERENCES couriers(id)
 ) ENGINE=InnoDB;
 
 CREATE INDEX idx_sales_channel ON sales(channel);

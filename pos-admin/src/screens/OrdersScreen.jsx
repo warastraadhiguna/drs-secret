@@ -4,7 +4,7 @@ import Banner from '../components/Banner.jsx';
 import OrderCreateScreen from './OrderCreateScreen.jsx';
 import OrderDetailScreen from './OrderDetailScreen.jsx';
 import {
-  rupiah, shortDate, isPickup, PAYMENT_STATUS_LABEL, SHIPPING_STATUS_LABEL, paymentBadgeStyle, shippingBadgeStyle,
+  rupiah, shortDate, isPickup, shippingLabel, PAYMENT_STATUS_LABEL, SHIPPING_STATUS_LABEL, paymentBadgeStyle, shippingBadgeStyle,
 } from '../utils/format.js';
 
 const TABS = [
@@ -28,6 +28,13 @@ export default function OrdersScreen({ initialMode = 'list', initialOrderId = nu
   const [q, setQ] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  // Filter per kurir toko (mis. cek kiriman & ongkir Sukiman bulan ini).
+  const [courierId, setCourierId] = useState('');
+  const [couriers, setCouriers] = useState([]);
+
+  useEffect(() => {
+    api.listCouriers({ all: true }).then((d) => setCouriers(d.couriers)).catch(() => {});
+  }, []);
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -37,12 +44,12 @@ export default function OrdersScreen({ initialMode = 'list', initialOrderId = nu
     if (mode !== 'list') return;
     const filters = TABS.find((t) => t.key === tab).filters;
     const t = setTimeout(() => {
-      api.listOrders({ ...filters, q, startDate, endDate, page, limit })
+      api.listOrders({ ...filters, q, startDate, endDate, courierId, page, limit })
         .then(setData)
         .catch((err) => setError(err.message));
     }, 250);
     return () => clearTimeout(t);
-  }, [mode, tab, q, startDate, endDate, page]);
+  }, [mode, tab, q, startDate, endDate, courierId, page]);
 
   if (mode === 'create') {
     return (
@@ -96,6 +103,13 @@ export default function OrdersScreen({ initialMode = 'list', initialOrderId = nu
             <div className="label">Total tagihan di daftar ini</div>
             <div className="value">{rupiah(data.summary.totalDue)}</div>
           </div>
+          {courierId && (
+            <div className="summary-tile">
+              <div className="label">Ongkir — Kurir {couriers.find((c) => c.id === courierId)?.name}</div>
+              <div className="value">{rupiah(data.summary.shippingFee)}</div>
+              <div style={{ fontSize: 12, color: '#666' }}>dari invoice di daftar ini (tanpa yang void)</div>
+            </div>
+          )}
         </div>
       )}
 
@@ -115,6 +129,12 @@ export default function OrdersScreen({ initialMode = 'list', initialOrderId = nu
         <input className="input" style={{ minWidth: 260 }} placeholder="Cari no. invoice / nama / kota / resi…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         <label style={{ fontSize: 13 }}>Dari <input className="input" type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); setPage(1); }} /></label>
         <label style={{ fontSize: 13 }}>s/d <input className="input" type="date" value={endDate} onChange={(e) => { setEndDate(e.target.value); setPage(1); }} /></label>
+        {couriers.length > 0 && (
+          <select className="input" value={courierId} onChange={(e) => { setCourierId(e.target.value); setPage(1); }} title="Tampilkan invoice yang diantar kurir ini">
+            <option value="">Semua kurir</option>
+            {couriers.map((c) => <option key={c.id} value={c.id}>Kurir {c.name}{c.isActive ? '' : ' (nonaktif)'}</option>)}
+          </select>
+        )}
       </div>
 
       <div className="card">
@@ -150,7 +170,7 @@ export default function OrdersScreen({ initialMode = 'list', initialOrderId = nu
                       <span className="status-pill" style={{ background: '#ede9fe', color: '#5b21b6', marginLeft: 4 }}>Indent {o.pendingItemCount}</span>
                     )}
                     <span style={{ fontSize: 12, color: '#666', marginLeft: 6 }}>
-                      {o.shippingMethod || ''}{o.trackingNumber ? ` · ${o.trackingNumber}` : ''}
+                      {shippingLabel(o)}{o.trackingNumber ? ` · ${o.trackingNumber}` : ''}
                     </span>
                   </td>
                 </tr>

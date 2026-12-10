@@ -22,6 +22,7 @@ const STEPS = [
   'add-return-credit.js',
   'add-invoice-layout.js',
   'add-purchase-bv.js',
+  'add-couriers.js',
 ];
 
 for (const step of STEPS) {

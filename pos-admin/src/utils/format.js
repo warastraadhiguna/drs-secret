@@ -55,6 +55,19 @@ export function isPickup(method) {
   return /ambil/i.test(method || '');
 }
 
+// Cara kirim lewat kurir toko -> pilih nama kurir (sama dgn server:
+// CourierService.isCourierMethod).
+export function isCourier(method) {
+  return /kurir/i.test(method || '');
+}
+
+// "Kurir" + nama kurirnya -> "Kurir Sukiman"; selain itu cara kirim apa adanya.
+export function shippingLabel(order) {
+  const m = order.shippingMethod || '';
+  if (order.courierName && isCourier(m)) return `${m} ${order.courierName}`;
+  return m;
+}
+
 // Baris invoice utk ditampilkan/dicetak: baris-baris isi paket promo (bundleGroup
 // sama) digabung jadi 1 baris paket, isinya di `components`.
 export function groupInvoiceLines(items) {

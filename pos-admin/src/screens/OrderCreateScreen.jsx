@@ -4,7 +4,7 @@ import Banner from '../components/Banner.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
 import ProductSearchSelect from '../components/ProductSearchSelect.jsx';
 import CustomerPicker from '../components/CustomerPicker.jsx';
-import { rupiah, todayStr, isPickup } from '../utils/format.js';
+import { rupiah, todayStr, isPickup, isCourier } from '../utils/format.js';
 
 let lineSeq = 0;
 
@@ -24,6 +24,8 @@ export default function OrderCreateScreen({ onCreated, onCancel, copyFrom = null
   const [shippingAddress, setShippingAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [shippingMethods, setShippingMethods] = useState([]);
+  const [couriers, setCouriers] = useState([]);
+  const [courierId, setCourierId] = useState('');
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [payNow, setPayNow] = useState(false);
   const [payment, setPayment] = useState({ paymentMethodId: '', amount: '', paymentDate: todayStr() });
@@ -50,6 +52,7 @@ export default function OrderCreateScreen({ onCreated, onCancel, copyFrom = null
         setCustomer(c);
         setShippingAddress(copyFrom.shippingAddress || c.address || '');
         setShippingMethod(copyFrom.shippingMethod || '');
+        setCourierId(copyFrom.courierId || '');
         setShippingFee(Number(copyFrom.shippingFee) > 0 ? String(Number(copyFrom.shippingFee)) : '');
         setNotes(copyFrom.notes || '');
 
@@ -107,6 +110,7 @@ export default function OrderCreateScreen({ onCreated, onCancel, copyFrom = null
       if (levels[0]) setPriceLevelId(levels[0].id);
     }).catch((err) => setError(err.message));
     api.listShippingMethods().then((d) => setShippingMethods(d.methods)).catch(() => {});
+    api.listCouriers().then((d) => setCouriers(d.couriers)).catch(() => {});
     api.listBundles().then((d) => setBundles(d.bundles)).catch(() => {});
     api.listActivePaymentMethods().then((d) => {
       setPaymentMethods(d.methods);
@@ -223,6 +227,7 @@ export default function OrderCreateScreen({ onCreated, onCancel, copyFrom = null
         dueDate: dueDate || undefined,
         ...quoteRequest,
         shippingMethod: shippingMethod || undefined,
+        courierId: isCourier(shippingMethod) && courierId ? courierId : undefined,
         shippingAddress,
         notes,
         initialPayment: payNow ? {
@@ -386,6 +391,16 @@ export default function OrderCreateScreen({ onCreated, onCancel, copyFrom = null
               <input className="input" list="shipping-methods" value={shippingMethod} onChange={(e) => setShippingMethod(e.target.value)} placeholder="JNT / JNE / KC / Ambil sendiri…" />
               <datalist id="shipping-methods">{shippingMethods.map((m) => <option key={m} value={m} />)}</datalist>
             </div>
+            {isCourier(shippingMethod) && (
+              <div>
+                <label>Nama kurir</label>
+                <select className="input" value={courierId} onChange={(e) => setCourierId(e.target.value)}>
+                  <option value="">— pilih kurir —</option>
+                  {couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+                {couriers.length === 0 && <div style={{ fontSize: 12, color: '#999' }}>Belum ada nama kurir — tambahkan di Pengaturan Toko → Kurir.</div>}
+              </div>
+            )}
             <div>
               <label>Ongkir (ditagih ke pembeli)</label>
               <MoneyInput value={shippingFee} onChange={setShippingFee} placeholder="0" />

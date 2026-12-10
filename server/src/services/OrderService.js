@@ -29,6 +29,7 @@ const JournalService = require('./JournalService');
 const StoreSettingsService = require('./StoreSettingsService');
 const BelowCostAuthorizationService = require('./BelowCostAuthorizationService');
 const BundleService = require('./BundleService');
+const CourierService = require('./CourierService');
 const { resolveItemPricing, computeTotalDiscount, applyPpn, getEffectivePpnSettings } = require('./SalesService');
 
 const BRANCH_ID = 1;
@@ -480,7 +481,7 @@ async function insertPayment(conn, sale, { paymentMethodId, amount, paymentDate,
 
 async function createOrder({
   userId, userRole, customerId, invoiceDate, dueDate, items, totalDiscountType = null, totalDiscountValue = 0,
-  shippingFee = 0, shippingMethod, shippingAddress, notes, initialPayment = null, belowCostReason = null,
+  shippingFee = 0, shippingMethod, courierId = null, shippingAddress, notes, initialPayment = null, belowCostReason = null,
 }) {
   if (!customerId) throw new HttpError(400, 'bad_request', 'Pelanggan wajib dipilih');
   const date = invoiceDate || todayLocal();
@@ -599,18 +600,20 @@ async function createOrder({
     const totalCostAll = saleCostActual.plus(bonusCostActual);
     const grossProfit = result.ppn.dpp.minus(totalCostAll);
     const address = cleanText(shippingAddress) ?? customer.address ?? null;
+    const method = cleanText(shippingMethod, 50);
+    const courier = await CourierService.resolveCourierId(conn, { method, courierId });
 
     await conn.query(
       `INSERT INTO sales
         (id, branch_id, sale_number, channel, invoice_number, invoice_date, cashier_shift_id, user_id,
          customer_id, customer_name, customer_phone, customer_city, shipping_address,
-         shipping_method, shipping_fee, total_due, amount_paid, payment_status, due_date, notes, bv_total,
+         shipping_method, courier_id, shipping_fee, total_due, amount_paid, payment_status, due_date, notes, bv_total,
          subtotal, discount_total, dpp, ppn_rate, ppn_mode, ppn_amount, grand_total, total_cost, gross_profit, status)
-       VALUES (?, ?, ?, 'order', ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed')`,
+       VALUES (?, ?, ?, 'order', ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed')`,
       [
         saleId, BRANCH_ID, saleNumber, invoiceNumber, date, userId,
         customer.id, customer.name, customer.phone, customer.city, address,
-        cleanText(shippingMethod, 50), result.shippingFee.toFixed(0), result.totalDue.toFixed(0),
+        method, courier, result.shippingFee.toFixed(0), result.totalDue.toFixed(0),
         computePaymentStatus(result.totalDue, 0), dueDate || null, cleanText(notes), result.bvSum.toFixed(2),
         result.subtotalSum.toFixed(0), result.discountSum.toFixed(0), result.ppn.dpp.toFixed(0),
         result.ppn.ppnRate ? result.ppn.ppnRate.toFixed(4) : null, result.ppn.ppnMode, result.ppn.ppnAmount.toFixed(0),
@@ -779,7 +782,7 @@ async function voidPayment(saleId, paymentId, { reason, userId }) {
 // Info & status pengiriman — tidak menyentuh uang/stok, jadi boleh diubah.
 // shippingStatus: 'pending' | 'shipped'. Ongkir TIDAK bisa diubah di sini
 // (sudah dijurnal) — salah ongkir = void lalu buat invoice baru.
-async function updateShipping(saleId, { shippingMethod, trackingNumber, shippingAddress, shippingStatus, userId }) {
+async function updateShipping(saleId, { shippingMethod, courierId, trackingNumber, shippingAddress, shippingStatus, userId }) {
   if (shippingStatus !== undefined && !['pending', 'shipped'].includes(shippingStatus)) {
     throw new HttpError(400, 'bad_request', "shippingStatus harus 'pending' atau 'shipped'");
   }
@@ -795,17 +798,27 @@ async function updateShipping(saleId, { shippingMethod, trackingNumber, shipping
       address: shippingAddress !== undefined ? cleanText(shippingAddress) : sale.shipping_address,
       status: shippingStatus !== undefined ? shippingStatus : sale.shipping_status,
     };
+    // Kurir: ikut cara kirim — bukan "Kurir" lagi -> dikosongkan.
+    next.courier = await CourierService.resolveCourierId(conn, {
+      method: next.method,
+      courierId: courierId !== undefined ? courierId : sale.courier_id,
+      currentId: sale.courier_id,
+    });
+    const [[courierRow]] = next.courier
+      ? await conn.query(`SELECT name FROM couriers WHERE id = ?`, [next.courier])
+      : [[null]];
+    const courierName = courierRow ? courierRow.name : null;
     const becameShipped = next.status === 'shipped' && sale.shipping_status !== 'shipped';
     const becamePending = next.status === 'pending' && sale.shipping_status === 'shipped';
 
     await conn.query(
-      `UPDATE sales SET shipping_method = ?, tracking_number = ?, shipping_address = ?, shipping_status = ?,
+      `UPDATE sales SET shipping_method = ?, courier_id = ?, tracking_number = ?, shipping_address = ?, shipping_status = ?,
               shipped_at = ${becameShipped ? 'NOW()' : becamePending ? 'NULL' : 'shipped_at'},
               shipped_by = ${becameShipped ? '?' : becamePending ? 'NULL' : 'shipped_by'}
        WHERE id = ?`,
       becameShipped
-        ? [next.method, next.tracking, next.address, next.status, userId, saleId]
-        : [next.method, next.tracking, next.address, next.status, saleId]
+        ? [next.method, next.courier, next.tracking, next.address, next.status, userId, saleId]
+        : [next.method, next.courier, next.tracking, next.address, next.status, saleId]
     );
     if (becameShipped || becamePending) {
       await logActivity(conn, {
@@ -813,7 +826,7 @@ async function updateShipping(saleId, { shippingMethod, trackingNumber, shipping
         action: becameShipped ? 'order_shipped' : 'order_unshipped',
         entityType: 'sale',
         entityUuid: saleId,
-        description: `Invoice #${sale.invoice_number} ${becameShipped ? `ditandai terkirim (${next.method || '-'}${next.tracking ? `, resi ${next.tracking}` : ''})` : 'dikembalikan ke status belum dikirim'}`,
+        description: `Invoice #${sale.invoice_number} ${becameShipped ? `ditandai terkirim (${next.method || '-'}${courierName ? ` ${courierName}` : ''}${next.tracking ? `, resi ${next.tracking}` : ''})` : 'dikembalikan ke status belum dikirim'}`,
       });
     }
     await conn.commit();
@@ -1004,6 +1017,8 @@ function formatOrderRow(row) {
     customerCity: row.customer_city,
     customerPhone: row.customer_phone,
     shippingMethod: row.shipping_method,
+    courierId: row.courier_id,
+    courierName: row.courier_name || null,
     trackingNumber: row.tracking_number,
     shippingStatus: row.shipping_status,
     shippedAt: row.shipped_at,
@@ -1024,7 +1039,7 @@ function formatOrderRow(row) {
 // Filter: q (no. invoice / nama / kota / resi), paymentStatus, shippingStatus,
 // status ('completed'|'voided'|'all', default completed), startDate/endDate
 // (tanggal invoice).
-async function listOrders({ q, paymentStatus, shippingStatus, indent, status = 'completed', startDate, endDate, page = 1, limit = 50 } = {}) {
+async function listOrders({ q, paymentStatus, shippingStatus, indent, status = 'completed', startDate, endDate, courierId, page = 1, limit = 50 } = {}) {
   const where = [`s.channel = 'order'`];
   const params = [];
   if (status && status !== 'all') {
@@ -1040,6 +1055,10 @@ async function listOrders({ q, paymentStatus, shippingStatus, indent, status = '
   if (shippingStatus) {
     where.push('s.shipping_status = ?');
     params.push(shippingStatus);
+  }
+  if (courierId) {
+    where.push('s.courier_id = ?');
+    params.push(courierId);
   }
   if (indent === 'pending') {
     where.push(`EXISTS (SELECT 1 FROM sale_items pi WHERE pi.sale_id = s.id AND pi.fulfillment_status = 'pending')`);
@@ -1066,14 +1085,16 @@ async function listOrders({ q, paymentStatus, shippingStatus, indent, status = '
   const [[summary]] = await pool.query(
     `SELECT COUNT(*) AS cnt,
             COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.total_due ELSE 0 END), 0) AS total_due,
+            COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.shipping_fee ELSE 0 END), 0) AS shipping_fee,
             COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.total_due - s.amount_paid - s.return_credit ELSE 0 END), 0) AS outstanding
      FROM sales s WHERE ${whereSql}`,
     params
   );
   const [rows] = await pool.query(
-    `SELECT s.*, u.full_name AS created_by_name,
+    `SELECT s.*, u.full_name AS created_by_name, c.name AS courier_name,
             (SELECT COUNT(*) FROM sale_items pi WHERE pi.sale_id = s.id AND pi.fulfillment_status = 'pending') AS pending_item_count
      FROM sales s JOIN users u ON u.id = s.user_id
+     LEFT JOIN couriers c ON c.id = s.courier_id
      WHERE ${whereSql}
      ORDER BY s.invoice_number DESC
      LIMIT ? OFFSET ?`,
@@ -1092,6 +1113,7 @@ async function listOrders({ q, paymentStatus, shippingStatus, indent, status = '
     limit: safeLimit,
     summary: {
       totalDue: new Decimal(summary.total_due).toFixed(0),
+      shippingFee: new Decimal(summary.shipping_fee).toFixed(0),
       outstanding: new Decimal(summary.outstanding).toFixed(0),
     },
     receivable: {
@@ -1119,11 +1141,12 @@ async function getInvoiceSettings() {
 
 async function getOrderDetail(saleId) {
   const [[row]] = await pool.query(
-    `SELECT s.*, u.full_name AS created_by_name, vu.full_name AS voided_by_name,
+    `SELECT s.*, u.full_name AS created_by_name, vu.full_name AS voided_by_name, c.name AS courier_name,
             (SELECT COUNT(*) FROM sale_items pi WHERE pi.sale_id = s.id AND pi.fulfillment_status = 'pending') AS pending_item_count
      FROM sales s
      JOIN users u ON u.id = s.user_id
      LEFT JOIN users vu ON vu.id = s.voided_by
+     LEFT JOIN couriers c ON c.id = s.courier_id
      WHERE s.id = ? AND s.channel = 'order'`,
     [saleId]
   );

@@ -30,6 +30,7 @@ const adminOrdersRoutes = require('./adminOrders.routes');
 const adminBundlesRoutes = require('./adminBundles.routes');
 const adminSupplierPayablesRoutes = require('./adminSupplierPayables.routes');
 const adminBvMembersRoutes = require('./adminBvMembers.routes');
+const adminCouriersRoutes = require('./adminCouriers.routes');
 
 const router = express.Router();
 
@@ -68,5 +69,6 @@ router.use('/admin/orders', adminOrdersRoutes);
 router.use('/admin/bundles', adminBundlesRoutes);
 router.use('/admin/supplier-payables', adminSupplierPayablesRoutes);
 router.use('/admin/bv-members', adminBvMembersRoutes);
+router.use('/admin/couriers', adminCouriersRoutes);
 
 module.exports = router;

@@ -13,8 +13,8 @@ router.get(
   '/',
   requirePermission('orders', 'view'),
   asyncHandler(async (req, res) => {
-    const { q, paymentStatus, shippingStatus, indent, status, startDate, endDate, page, limit } = req.query;
-    const result = await OrderService.listOrders({ q, paymentStatus, shippingStatus, indent, status, startDate, endDate, page, limit });
+    const { q, paymentStatus, shippingStatus, indent, status, startDate, endDate, courierId, page, limit } = req.query;
+    const result = await OrderService.listOrders({ q, paymentStatus, shippingStatus, indent, status, startDate, endDate, courierId, page, limit });
     res.json(result);
   })
 );
@@ -88,9 +88,9 @@ router.put(
   '/:id/shipping',
   requirePermission('orders', 'edit'),
   asyncHandler(async (req, res) => {
-    const { shippingMethod, trackingNumber, shippingAddress, shippingStatus } = req.body;
+    const { shippingMethod, courierId, trackingNumber, shippingAddress, shippingStatus } = req.body;
     const order = await OrderService.updateShipping(req.params.id, {
-      shippingMethod, trackingNumber, shippingAddress, shippingStatus, userId: req.user.id,
+      shippingMethod, courierId, trackingNumber, shippingAddress, shippingStatus, userId: req.user.id,
     });
     res.json({ order });
   })

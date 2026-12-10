@@ -1,4 +1,4 @@
-import { qty, longDate, groupInvoiceLines, componentsText } from '../utils/format.js';
+import { qty, longDate, groupInvoiceLines, componentsText, shippingLabel } from '../utils/format.js';
 
 // Lembar invoice A4 — mengikuti format NOTA LAMA toko (contoh: nota No. 0935):
 // logo kiri, tanggal/pelanggan/alamat di tengah, "NO:" di kanan, kotak judul
@@ -123,7 +123,7 @@ export default function InvoiceDocument({ order }) {
               <td><Money value={ppn} /></td>
             </tr>
           )}
-          {shipping > 0 && <tr><td>ONGKIR{order.shippingMethod ? ` (${order.shippingMethod})` : ''}</td><td><Money value={shipping} /></td></tr>}
+          {shipping > 0 && <tr><td>ONGKIR{order.shippingMethod ? ` (${shippingLabel(order)})` : ''}</td><td><Money value={shipping} /></td></tr>}
           {returnCredit > 0 && <tr><td>RETUR BARANG</td><td><Money value={returnCredit} minus /></td></tr>}
           <tr className="nota-grand"><td>GRAND TOTAL</td><td><Money value={Number(order.totalDue) - returnCredit} /></td></tr>
         </tbody>

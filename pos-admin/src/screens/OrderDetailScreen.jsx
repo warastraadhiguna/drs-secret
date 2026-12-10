@@ -8,7 +8,7 @@ import ReceiptDocument, { receiptFigures } from '../components/ReceiptDocument.j
 import ImageShareActions from '../components/ImageShareActions.jsx';
 import { safeFilePart } from '../utils/shareImage.js';
 import {
-  rupiah, qty, longDate, shortDate, dateTime, todayStr, isPickup, groupInvoiceLines, componentsText,
+  rupiah, qty, longDate, shortDate, dateTime, todayStr, isPickup, isCourier, shippingLabel, groupInvoiceLines, componentsText,
   PAYMENT_STATUS_LABEL, SHIPPING_STATUS_LABEL, paymentBadgeStyle, shippingBadgeStyle,
 } from '../utils/format.js';
 
@@ -26,7 +26,7 @@ function buildWaText(order) {
   lines.push('');
   if (Number(order.discountTotal) > 0) lines.push(`Diskon: -${rupiah(order.discountTotal)}`);
   if (Number(order.ppnAmount) > 0) lines.push(`PPN: ${rupiah(order.ppnAmount)}`);
-  if (Number(order.shippingFee) > 0) lines.push(`Ongkir${order.shippingMethod ? ` (${order.shippingMethod})` : ''}: ${rupiah(order.shippingFee)}`);
+  if (Number(order.shippingFee) > 0) lines.push(`Ongkir${order.shippingMethod ? ` (${shippingLabel(order)})` : ''}: ${rupiah(order.shippingFee)}`);
   lines.push(`*Total: ${rupiah(order.totalDue)}*`);
   if (Number(order.returnCredit || 0) > 0) lines.push(`Retur barang: -${rupiah(order.returnCredit)}`);
   if ((Number(order.amountPaid) > 0 || Number(order.returnCredit || 0) > 0) && Number(order.outstanding) > 0) {
@@ -47,7 +47,8 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [shippingMethods, setShippingMethods] = useState([]);
   const [payForm, setPayForm] = useState({ paymentMethodId: '', amount: '', paymentDate: todayStr(), notes: '' });
-  const [shipForm, setShipForm] = useState({ shippingMethod: '', trackingNumber: '', shippingAddress: '' });
+  const [shipForm, setShipForm] = useState({ shippingMethod: '', courierId: '', trackingNumber: '', shippingAddress: '' });
+  const [couriers, setCouriers] = useState([]);
   const [busy, setBusy] = useState(false);
   const [showPreview, setShowPreview] = useState(true);
   // Bukti pembayaran yang sedang ditampilkan (id pembayaran) — diambil dari
@@ -57,7 +58,7 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
   function applyOrder(o) {
     setOrder(o);
     setPayForm((p) => ({ ...p, amount: o.outstanding }));
-    setShipForm({ shippingMethod: o.shippingMethod || '', trackingNumber: o.trackingNumber || '', shippingAddress: o.shippingAddress || '' });
+    setShipForm({ shippingMethod: o.shippingMethod || '', courierId: o.courierId || '', trackingNumber: o.trackingNumber || '', shippingAddress: o.shippingAddress || '' });
   }
 
   useEffect(() => {
@@ -67,6 +68,7 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
       if (d.methods[0]) setPayForm((p) => ({ ...p, paymentMethodId: p.paymentMethodId || d.methods[0].id }));
     }).catch(() => {});
     api.listShippingMethods().then((d) => setShippingMethods(d.methods)).catch(() => {});
+    api.listCouriers().then((d) => setCouriers(d.couriers)).catch(() => {});
   }, [orderId]);
 
   async function run(fn, successMsg) {
@@ -117,6 +119,7 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
   function saveShipping(statusOverride) {
     run(() => api.updateOrderShipping(orderId, {
       ...shipForm,
+      courierId: isCourier(shipForm.shippingMethod) ? shipForm.courierId || null : null,
       ...(statusOverride ? { shippingStatus: statusOverride } : {}),
     }), statusOverride === 'shipped' ? 'Ditandai sudah dikirim' : statusOverride === 'pending' ? 'Status kirim dikembalikan' : 'Info pengiriman disimpan');
   }
@@ -331,6 +334,17 @@ export default function OrderDetailScreen({ orderId, onBack, onOpenCustomer, onC
               <input className="input" list="detail-shipping-methods" value={shipForm.shippingMethod} onChange={(e) => setShipForm({ ...shipForm, shippingMethod: e.target.value })} disabled={voided} />
               <datalist id="detail-shipping-methods">{shippingMethods.map((m) => <option key={m} value={m} />)}</datalist>
             </div>
+            {isCourier(shipForm.shippingMethod) && (
+              <div>
+                <label>Nama kurir</label>
+                <select className="input" value={shipForm.courierId} onChange={(e) => setShipForm({ ...shipForm, courierId: e.target.value })} disabled={voided}>
+                  <option value="">— pilih kurir —</option>
+                  {couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {/* kurir tersimpan yg sekarang sudah nonaktif tetap tampil */}
+                  {order.courierId && !couriers.some((c) => c.id === order.courierId) && <option value={order.courierId}>{order.courierName} (nonaktif)</option>}
+                </select>
+              </div>
+            )}
             <div>
               <label>No. resi</label>
               <input className="input" value={shipForm.trackingNumber} onChange={(e) => setShipForm({ ...shipForm, trackingNumber: e.target.value })} disabled={voided} />

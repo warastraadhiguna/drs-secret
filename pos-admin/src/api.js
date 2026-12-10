@@ -232,6 +232,9 @@ export const api = {
   fulfillOrderIndent: (id, itemIds) => request(`/admin/orders/${id}/fulfill`, { method: 'POST', body: { itemIds } }),
   voidOrder: (id, reason) => request(`/admin/orders/${id}/void`, { method: 'POST', body: { reason } }),
   listShippingMethods: () => request('/admin/orders/shipping-methods'),
+  listCouriers: ({ all = false } = {}) => request(`/admin/couriers${all ? '?all=1' : ''}`),
+  createCourier: (payload) => request('/admin/couriers', { method: 'POST', body: payload }),
+  updateCourier: (id, payload) => request(`/admin/couriers/${id}`, { method: 'PUT', body: payload }),
 
   listBvMembers: ({ all = false } = {}) => request(`/admin/bv-members${all ? '?all=1' : ''}`),
   createBvMember: (payload) => request('/admin/bv-members', { method: 'POST', body: payload }),
