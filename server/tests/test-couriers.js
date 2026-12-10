@@ -37,6 +37,7 @@ runSuite(async () => {
   const list = await OrderService.listOrders({ courierId: sukiman.id });
   check('filter invoice per kurir: 1 (o3)', list.total === 1 && list.orders[0].id === o3.id && list.orders[0].courierName === 'Sukiman');
   check('ringkasan ongkir kurir: 10.000', list.summary.shippingFee === '10000', list.summary.shippingFee);
+  check('ringkasan & baris membawa BV', list.summary.bvTotal === '0.00' && list.orders[0].bvTotal === '0.00');
 
   // Kurir nonaktif: tidak bisa dipilih utk kiriman baru, tapi yang lama tetap.
   await CourierService.updateCourier(budi.id, { isActive: false });

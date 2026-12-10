@@ -1086,6 +1086,7 @@ async function listOrders({ q, paymentStatus, shippingStatus, indent, status = '
     `SELECT COUNT(*) AS cnt,
             COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.total_due ELSE 0 END), 0) AS total_due,
             COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.shipping_fee ELSE 0 END), 0) AS shipping_fee,
+            COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.bv_total ELSE 0 END), 0) AS bv_total,
             COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.total_due - s.amount_paid - s.return_credit ELSE 0 END), 0) AS outstanding
      FROM sales s WHERE ${whereSql}`,
     params
@@ -1114,6 +1115,7 @@ async function listOrders({ q, paymentStatus, shippingStatus, indent, status = '
     summary: {
       totalDue: new Decimal(summary.total_due).toFixed(0),
       shippingFee: new Decimal(summary.shipping_fee).toFixed(0),
+      bvTotal: new Decimal(summary.bv_total).toFixed(2),
       outstanding: new Decimal(summary.outstanding).toFixed(0),
     },
     receivable: {

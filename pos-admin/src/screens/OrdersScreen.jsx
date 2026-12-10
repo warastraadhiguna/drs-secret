@@ -7,6 +7,8 @@ import {
   rupiah, shortDate, isPickup, shippingLabel, PAYMENT_STATUS_LABEL, SHIPPING_STATUS_LABEL, paymentBadgeStyle, shippingBadgeStyle,
 } from '../utils/format.js';
 
+const fmtBv = (v) => Number(v || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+
 const TABS = [
   { key: 'all', label: 'Semua', filters: {} },
   { key: 'outstanding', label: 'Belum lunas', filters: { paymentStatus: 'outstanding' } },
@@ -103,6 +105,11 @@ export default function OrdersScreen({ initialMode = 'list', initialOrderId = nu
             <div className="label">Total tagihan di daftar ini</div>
             <div className="value">{rupiah(data.summary.totalDue)}</div>
           </div>
+          <div className="summary-tile">
+            <div className="label">Total BV di daftar ini</div>
+            <div className="value">{fmtBv(data.summary.bvTotal)}</div>
+            <div style={{ fontSize: 12, color: '#666' }}>tanpa invoice void</div>
+          </div>
           {courierId && (
             <div className="summary-tile">
               <div className="label">Ongkir — Kurir {couriers.find((c) => c.id === courierId)?.name}</div>
@@ -143,6 +150,7 @@ export default function OrdersScreen({ initialMode = 'list', initialOrderId = nu
             <tr>
               <th>No.</th><th>Tanggal</th><th>Pelanggan</th>
               <th style={{ textAlign: 'right' }}>Total</th>
+              <th style={{ textAlign: 'right' }}>BV</th>
               <th style={{ textAlign: 'right' }}>Sisa</th>
               <th>Bayar</th><th>Kirim</th>
             </tr>
@@ -156,6 +164,7 @@ export default function OrdersScreen({ initialMode = 'list', initialOrderId = nu
                   <td>{shortDate(o.invoiceDate)}</td>
                   <td>{o.customerName}{o.customerCity ? <span style={{ color: '#888' }}> — {o.customerCity}</span> : null}</td>
                   <td style={{ textAlign: 'right', textDecoration: voided ? 'line-through' : undefined }}>{rupiah(o.totalDue)}</td>
+                  <td style={{ textAlign: 'right', color: voided ? '#999' : undefined, textDecoration: voided ? 'line-through' : undefined }}>{Number(o.bvTotal) > 0 ? fmtBv(o.bvTotal) : '-'}</td>
                   <td style={{ textAlign: 'right', color: !voided && Number(o.outstanding) > 0 ? '#b91c1c' : undefined }}>
                     {!voided && Number(o.outstanding) > 0 ? rupiah(o.outstanding) : '-'}
                   </td>
@@ -177,7 +186,7 @@ export default function OrdersScreen({ initialMode = 'list', initialOrderId = nu
               );
             })}
             {data && data.orders.length === 0 && (
-              <tr><td colSpan={7} style={{ textAlign: 'center', color: '#999', padding: 20 }}>Tidak ada invoice</td></tr>
+              <tr><td colSpan={8} style={{ textAlign: 'center', color: '#999', padding: 20 }}>Tidak ada invoice</td></tr>
             )}
           </tbody>
         </table>
